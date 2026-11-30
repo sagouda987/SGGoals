@@ -86,8 +86,8 @@ type GoalTask = {
 };
 
 type ActivityKind = 'completion' | 'failure' | 'undo' | 'rest' | 'strike-reset' | 'monthly-summary' | 'weekly-summary' | 'focus-session' | 'focus-correction';
-type StrikeCode = 'O' | 'O1' | 'O2' | 'O3' | 'L1' | 'L2' | 'L3' | 'M' | 'B' | 'PRACTISEB' | 'MEDITATION' | 'LANGUAGE' | 'GYM' | 'HEALTHYDRINKMORNING' | 'HEALTHYDRINKEVENING' | 'SKINCAREMORNING' | 'SKINCAREEVENING' | 'ICESKINCARE' | 'YOUTUBEVIDEO' | 'CHESSPRACTICE' | 'CHESSTARGET' | 'CHESSENDGAME' | 'CHESSSTUDY' | 'DBTSQL' | 'NOMB' | 'NOSEX' | 'BOOK' | 'STUDY2' | 'STUDY4H' | 'STUDY1H' | 'OFFICEWORK2' | 'SLEEP' | 'NOJUNK' | 'NOSUGAR' | 'MANIFEST' | 'NOSOCIAL' | 'NOE' | 'EYECARE' | 'SALTGARGLE';
-type StrikeFamily = 'O' | 'L' | 'M' | 'B' | 'PRACTISEB' | 'MEDITATION' | 'LANGUAGE' | 'GYM' | 'HEALTHYDRINKMORNING' | 'HEALTHYDRINKEVENING' | 'SKINCAREMORNING' | 'SKINCAREEVENING' | 'ICESKINCARE' | 'YOUTUBEVIDEO' | 'CHESSPRACTICE' | 'CHESSTARGET' | 'CHESSENDGAME' | 'CHESSSTUDY' | 'DBTSQL' | 'NOMB' | 'NOSEX' | 'BOOK' | 'STUDY2' | 'STUDY4H' | 'STUDY1H' | 'OFFICEWORK2' | 'SLEEP' | 'NOJUNK' | 'NOSUGAR' | 'MANIFEST' | 'NOSOCIAL' | 'NOE' | 'EYECARE' | 'SALTGARGLE';
+type StrikeCode = 'O' | 'O1' | 'O2' | 'O3' | 'L1' | 'L2' | 'L3' | 'M' | 'B' | 'PRACTISEB' | 'MEDITATION' | 'LANGUAGE' | 'GYM' | 'HEALTHYDRINKMORNING' | 'HEALTHYDRINKEVENING' | 'SKINCAREMORNING' | 'SKINCAREEVENING' | 'ICESKINCARE' | 'YOUTUBEVIDEO' | 'CHESSPRACTICE' | 'CHESSTARGET' | 'CHESSENDGAME' | 'CHESSSTUDY' | 'DBTSQL' | 'NOMB' | 'NOSEX' | 'BOOK' | 'STUDY2' | 'STUDY4H' | 'STUDY1H' | 'OFFICEWORK2' | 'SLEEP' | 'NOJUNK' | 'NOSUGAR' | 'MANIFEST' | 'NOSOCIAL' | 'NOE' | 'EYECARE' | 'SALTGARGLE' | 'NIGHTBRUSH' | 'FINANCIALCALCULATION';
+type StrikeFamily = 'O' | 'L' | 'M' | 'B' | 'PRACTISEB' | 'MEDITATION' | 'LANGUAGE' | 'GYM' | 'HEALTHYDRINKMORNING' | 'HEALTHYDRINKEVENING' | 'SKINCAREMORNING' | 'SKINCAREEVENING' | 'ICESKINCARE' | 'YOUTUBEVIDEO' | 'CHESSPRACTICE' | 'CHESSTARGET' | 'CHESSENDGAME' | 'CHESSSTUDY' | 'DBTSQL' | 'NOMB' | 'NOSEX' | 'BOOK' | 'STUDY2' | 'STUDY4H' | 'STUDY1H' | 'OFFICEWORK2' | 'SLEEP' | 'NOJUNK' | 'NOSUGAR' | 'MANIFEST' | 'NOSOCIAL' | 'NOE' | 'EYECARE' | 'SALTGARGLE' | 'NIGHTBRUSH' | 'FINANCIALCALCULATION';
 
 type GoalActivity = {
   id: string;
@@ -249,6 +249,7 @@ const HABIT_TASKS = [
   'Healthy drink morning',
   'Healthy drink evening',
   'Night skin care',
+  'Night brush',
   'No junk food',
   'No sugar',
   'No Social Media',
@@ -259,7 +260,8 @@ const HABIT_TASKS = [
   'O',
   // 3) Communication
   LEGACY_BOOK_LABEL,
-  // 4) Money has no daily habit checklist items (expense tracker lives on Monthly).
+  // 4) Money
+  'Financial calculation',
   // Remaining legacy short codes kept, unchanged, at the end.
   'L1',
   'L2',
@@ -300,7 +302,7 @@ const REMOVED_HABIT_TASKS = [
   'Chess: 30 puzzles (85%+ accuracy) + 3 rapid 15+10 + review losses',
   'Chess endgame 15 min',
 ];
-const NO_SUBTASK_STRIKE_CODES: StrikeCode[] = ['O', 'O1', 'O2', 'O3', 'L1', 'L2', 'L3', 'M', 'MEDITATION', 'LANGUAGE', 'GYM', 'HEALTHYDRINKMORNING', 'HEALTHYDRINKEVENING', 'SKINCAREMORNING', 'SKINCAREEVENING', 'ICESKINCARE', 'YOUTUBEVIDEO', 'CHESSPRACTICE', 'CHESSTARGET', 'CHESSENDGAME', 'CHESSSTUDY', 'DBTSQL', 'NOMB', 'NOSEX', 'EYECARE', 'NOSOCIAL', 'MANIFEST'];
+const NO_SUBTASK_STRIKE_CODES: StrikeCode[] = ['O', 'O1', 'O2', 'O3', 'L1', 'L2', 'L3', 'M', 'MEDITATION', 'LANGUAGE', 'GYM', 'HEALTHYDRINKMORNING', 'HEALTHYDRINKEVENING', 'SKINCAREMORNING', 'SKINCAREEVENING', 'ICESKINCARE', 'YOUTUBEVIDEO', 'CHESSPRACTICE', 'CHESSTARGET', 'CHESSENDGAME', 'CHESSSTUDY', 'DBTSQL', 'NOMB', 'NOSEX', 'EYECARE', 'NOSOCIAL', 'MANIFEST', 'NIGHTBRUSH', 'FINANCIALCALCULATION'];
 const AUTO_HABIT_MISS_NOTE = 'auto-habit-miss';
 const HABIT_MISS_ROLLOVER_KEY = 'sg-goals-habit-miss-rollover-v1';
 
@@ -343,7 +345,9 @@ const habitLabels: Partial<Record<StrikeCode, string>> = {
   NOSOCIAL: 'No Social Media',
   NOE: 'No E',
   EYECARE: 'Eye care',
-  SALTGARGLE: 'Salt water gargle'
+  SALTGARGLE: 'Salt water gargle',
+  NIGHTBRUSH: 'Night brush',
+  FINANCIALCALCULATION: 'Financial calculation'
 };
 const habitDefaultWeights: Partial<Record<StrikeCode, number>> = {
   O: 1,
@@ -384,7 +388,9 @@ const habitDefaultWeights: Partial<Record<StrikeCode, number>> = {
   NOSOCIAL: 1,
   NOE: 1,
   MANIFEST: 1,
-  SLEEP: 2
+  SLEEP: 2,
+  NIGHTBRUSH: 1,
+  FINANCIALCALCULATION: 1
 };
 const DAILY_PRIORITY_STRIKE_KEYS = ['OFFICEWORK2', 'STUDY2', 'BOOK', 'GYM'] as const;
 const DAILY_PRIORITY_FOCUS_COLORS: Record<(typeof DAILY_PRIORITY_STRIKE_KEYS)[number], string> = {
@@ -964,6 +970,8 @@ function normalizeStrikeCode(text: string): StrikeCode | null {
   if (compact === 'EYECARE') return 'EYECARE';
   if (compact === 'SALTWATERGARGLE' || compact === 'SALTGARGLE') return 'SALTGARGLE';
   if (compact === 'MANIFESTATION' || compact === 'MANIFESTNATION') return 'MANIFEST';
+  if (compact === 'NIGHTBRUSH') return 'NIGHTBRUSH';
+  if (compact === 'FINANCIALCALCULATION') return 'FINANCIALCALCULATION';
   return null;
 }
 
@@ -974,11 +982,11 @@ function habitLabelForDay(code: StrikeCode, dateKey: string) {
 function habitBlock(text: string): Exclude<Block, 'habit'> {
   const code = normalizeStrikeCode(text);
   if (['L2', 'LANGUAGE', 'STUDY1H', 'OFFICEWORK2', 'HEALTHYDRINKEVENING'].includes(code ?? '')) return 'afternoon';
-  if (['GYM', 'SKINCAREEVENING', 'NOJUNK', 'NOSUGAR', 'NOSOCIAL', 'L3', 'M', 'PRACTISEB'].includes(code ?? '')) return 'evening';
+  if (['GYM', 'SKINCAREEVENING', 'NIGHTBRUSH', 'NOJUNK', 'NOSUGAR', 'NOSOCIAL', 'L3', 'M', 'PRACTISEB', 'FINANCIALCALCULATION'].includes(code ?? '')) return 'evening';
   return 'morning';
 }
 
-const HEALTH_HABIT_CODES: StrikeCode[] = ['GYM', 'MEDITATION', 'EYECARE', 'SLEEP', 'NOMB', 'NOSEX', 'HEALTHYDRINKMORNING', 'HEALTHYDRINKEVENING', 'SKINCAREMORNING', 'SKINCAREEVENING', 'ICESKINCARE', 'NOJUNK', 'NOSUGAR', 'NOSOCIAL', 'MANIFEST'];
+const HEALTH_HABIT_CODES: StrikeCode[] = ['GYM', 'MEDITATION', 'EYECARE', 'SLEEP', 'NOMB', 'NOSEX', 'HEALTHYDRINKMORNING', 'HEALTHYDRINKEVENING', 'SKINCAREMORNING', 'SKINCAREEVENING', 'ICESKINCARE', 'NIGHTBRUSH', 'NOJUNK', 'NOSUGAR', 'NOSOCIAL', 'MANIFEST'];
 const CAREER_HABIT_CODES: StrikeCode[] = ['CHESSSTUDY', 'CHESSPRACTICE', 'CHESSTARGET', 'CHESSENDGAME', 'OFFICEWORK2', 'O', 'O1', 'O2', 'O3', 'DBTSQL', 'STUDY2', 'STUDY4H', 'STUDY1H'];
 const COMMUNICATION_HABIT_CODES: StrikeCode[] = ['BOOK', 'PRACTISEB', 'B', 'LANGUAGE'];
 const TODAY_PRIORITY_ORDER: Priority[] = ['health', 'career', 'communication', 'looks', 'other'];
@@ -1419,7 +1427,7 @@ function buildStrikeCounts(activities: GoalActivity[], todayTasks: GoalTask[], t
   };
   const counterCycleStart = buildCounterCycleStart(todayKey);
   const counterResetAt = Math.max(new Date(`${counterCycleStart}T03:00:00+05:30`).getTime(), new Date(COUNTER_FORCE_RESET_AT).getTime());
-  const resetAt: Record<StrikeFamily, number> = { O: counterResetAt, L: counterResetAt, M: counterResetAt, B: counterResetAt, PRACTISEB: counterResetAt, MEDITATION: counterResetAt, LANGUAGE: counterResetAt, GYM: counterResetAt, HEALTHYDRINKMORNING: counterResetAt, HEALTHYDRINKEVENING: counterResetAt, SKINCAREMORNING: counterResetAt, SKINCAREEVENING: counterResetAt, ICESKINCARE: counterResetAt, YOUTUBEVIDEO: counterResetAt, CHESSPRACTICE: counterResetAt, CHESSTARGET: counterResetAt, CHESSENDGAME: counterResetAt, CHESSSTUDY: counterResetAt, DBTSQL: counterResetAt, NOMB: counterResetAt, NOSEX: counterResetAt, BOOK: counterResetAt, STUDY2: counterResetAt, STUDY4H: counterResetAt, STUDY1H: counterResetAt, OFFICEWORK2: counterResetAt, SLEEP: counterResetAt, NOJUNK: counterResetAt, NOSUGAR: counterResetAt, MANIFEST: counterResetAt, NOSOCIAL: counterResetAt, NOE: counterResetAt, EYECARE: counterResetAt, SALTGARGLE: counterResetAt };
+  const resetAt: Record<StrikeFamily, number> = { O: counterResetAt, L: counterResetAt, M: counterResetAt, B: counterResetAt, PRACTISEB: counterResetAt, MEDITATION: counterResetAt, LANGUAGE: counterResetAt, GYM: counterResetAt, HEALTHYDRINKMORNING: counterResetAt, HEALTHYDRINKEVENING: counterResetAt, SKINCAREMORNING: counterResetAt, SKINCAREEVENING: counterResetAt, ICESKINCARE: counterResetAt, YOUTUBEVIDEO: counterResetAt, CHESSPRACTICE: counterResetAt, CHESSTARGET: counterResetAt, CHESSENDGAME: counterResetAt, CHESSSTUDY: counterResetAt, DBTSQL: counterResetAt, NOMB: counterResetAt, NOSEX: counterResetAt, BOOK: counterResetAt, STUDY2: counterResetAt, STUDY4H: counterResetAt, STUDY1H: counterResetAt, OFFICEWORK2: counterResetAt, SLEEP: counterResetAt, NOJUNK: counterResetAt, NOSUGAR: counterResetAt, MANIFEST: counterResetAt, NOSOCIAL: counterResetAt, NOE: counterResetAt, EYECARE: counterResetAt, SALTGARGLE: counterResetAt, NIGHTBRUSH: counterResetAt, FINANCIALCALCULATION: counterResetAt };
   const familyForCode = (code: StrikeCode): StrikeFamily => {
     if (code.startsWith('O')) return 'O';
     if (code.startsWith('L')) return 'L';
@@ -1459,7 +1467,9 @@ function buildStrikeCounts(activities: GoalActivity[], todayTasks: GoalTask[], t
         activity.note === 'NOSOCIAL' ||
         activity.note === 'NOE' ||
         activity.note === 'EYECARE' ||
-        activity.note === 'SALTGARGLE'
+        activity.note === 'SALTGARGLE' ||
+        activity.note === 'NIGHTBRUSH' ||
+        activity.note === 'FINANCIALCALCULATION'
           ? activity.note
           : null;
       if (!family) return;
@@ -1511,10 +1521,12 @@ function buildStrikeCounts(activities: GoalActivity[], todayTasks: GoalTask[], t
     noSocial: codes.has('NOSOCIAL'),
     noE: codes.has('NOE'),
     eyeCare: codes.has('EYECARE'),
-    saltGargle: codes.has('SALTGARGLE')
+    saltGargle: codes.has('SALTGARGLE'),
+    nightBrush: codes.has('NIGHTBRUSH'),
+    financialCalculation: codes.has('FINANCIALCALCULATION')
   }));
   const dayResultMap = new Map(dayResults.map((day) => [day.day, day]));
-  const emptyDay = { day: todayKey, o: false, l: false, m: false, b: false, meditation: false, language: false, gym: false, healthyDrinkMorning: false, healthyDrinkEvening: false, skinCareMorning: false, skinCareEvening: false, book: false, study2: false, officeWork2: false, sleep: false, noJunk: false, manifest: false, noSocial: false, noE: false, eyeCare: false, saltGargle: false };
+  const emptyDay = { day: todayKey, o: false, l: false, m: false, b: false, meditation: false, language: false, gym: false, healthyDrinkMorning: false, healthyDrinkEvening: false, skinCareMorning: false, skinCareEvening: false, book: false, study2: false, officeWork2: false, sleep: false, noJunk: false, manifest: false, noSocial: false, noE: false, eyeCare: false, saltGargle: false, nightBrush: false, financialCalculation: false };
   const dayCompleteForFamily = (day: typeof emptyDay, family: StrikeFamily) => {
     if (family === 'O') return day.o;
     if (family === 'L') return day.l;
@@ -1536,6 +1548,8 @@ function buildStrikeCounts(activities: GoalActivity[], todayTasks: GoalTask[], t
     if (family === 'NOSOCIAL') return day.noSocial;
     if (family === 'NOE') return day.noE;
     if (family === 'EYECARE') return day.eyeCare;
+    if (family === 'NIGHTBRUSH') return day.nightBrush;
+    if (family === 'FINANCIALCALCULATION') return day.financialCalculation;
     return day.saltGargle;
   };
   const buildFamilyStreak = (family: StrikeFamily) => {
@@ -1582,6 +1596,8 @@ function buildStrikeCounts(activities: GoalActivity[], todayTasks: GoalTask[], t
     noE: dayResults.filter((day) => day.noE).length,
     eyeCare: dayResults.filter((day) => day.eyeCare).length,
     saltGargle: dayResults.filter((day) => day.saltGargle).length,
+    nightBrush: dayResults.filter((day) => day.nightBrush).length,
+    financialCalculation: dayResults.filter((day) => day.financialCalculation).length,
     streaks: {
       O: buildFamilyStreak('O'),
       L: buildFamilyStreak('L'),
@@ -1603,7 +1619,9 @@ function buildStrikeCounts(activities: GoalActivity[], todayTasks: GoalTask[], t
       NOSOCIAL: buildFamilyStreak('NOSOCIAL'),
       NOE: buildFamilyStreak('NOE'),
       EYECARE: buildFamilyStreak('EYECARE'),
-      SALTGARGLE: buildFamilyStreak('SALTGARGLE')
+      SALTGARGLE: buildFamilyStreak('SALTGARGLE'),
+      NIGHTBRUSH: buildFamilyStreak('NIGHTBRUSH'),
+      FINANCIALCALCULATION: buildFamilyStreak('FINANCIALCALCULATION')
     },
     counterCycleStart,
     resetAt,

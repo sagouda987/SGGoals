@@ -17,7 +17,7 @@ const WEEKLY_SUMMARY_NOTE_PREFIX = 'weekly-summary:';
 const MONTHLY_SUMMARY_RECIPIENT = 'gouda3859@gmail.com';
 const MONTHLY_RESET_DAY = 1;
 const DAILY_PRIORITY_FOCUS_KEYS = ['OFFICEWORK2', 'STUDY2', 'BOOK', 'GYM'] as const;
-const ACTIVE_HABIT_CODES = new Set(['O', 'L1', 'L2', 'L3', 'M', 'MEDITATION', 'GYM', 'HEALTHYDRINKMORNING', 'HEALTHYDRINKEVENING', 'SKINCAREEVENING', 'STUDY2', 'EYECARE', 'BOOK', 'OFFICEWORK2', 'SLEEP', 'NOJUNK', 'NOSUGAR', 'NOSOCIAL', 'MANIFEST']);
+const ACTIVE_HABIT_CODES = new Set(['O', 'L1', 'L2', 'L3', 'M', 'MEDITATION', 'GYM', 'HEALTHYDRINKMORNING', 'HEALTHYDRINKEVENING', 'SKINCAREEVENING', 'STUDY2', 'EYECARE', 'BOOK', 'OFFICEWORK2', 'SLEEP', 'NOJUNK', 'NOSUGAR', 'NOSOCIAL', 'MANIFEST', 'NIGHTBRUSH', 'FINANCIALCALCULATION']);
 type MustTaskFocusMinutes = Record<(typeof DAILY_PRIORITY_FOCUS_KEYS)[number], number>;
 
 function emptyMustTaskFocusMinutes(): MustTaskFocusMinutes {
@@ -63,7 +63,9 @@ const habitLabels: Record<string, string> = {
   NOSOCIAL: 'No Social Media',
   NOE: 'No E',
   EYECARE: 'Eye care',
-  SALTGARGLE: 'Salt water gargle'
+  SALTGARGLE: 'Salt water gargle',
+  NIGHTBRUSH: 'Night brush',
+  FINANCIALCALCULATION: 'Financial calculation'
 };
 
 const habitDefaultWeights: Record<string, number> = {
@@ -105,7 +107,9 @@ const habitDefaultWeights: Record<string, number> = {
   NOSOCIAL: 1,
   NOE: 1,
   EYECARE: 2,
-  SALTGARGLE: 2
+  SALTGARGLE: 2,
+  NIGHTBRUSH: 1,
+  FINANCIALCALCULATION: 1
 };
 
 export const dynamic = 'force-dynamic';
@@ -186,6 +190,8 @@ function normalizeHabitCode(text: string) {
   if (compact === 'EYECARE') return 'EYECARE';
   if (compact === 'SALTWATERGARGLE' || compact === 'SALTGARGLE') return 'SALTGARGLE';
   if (compact === 'MANIFESTATION' || compact === 'MANIFESTNATION') return 'MANIFEST';
+  if (compact === 'NIGHTBRUSH') return 'NIGHTBRUSH';
+  if (compact === 'FINANCIALCALCULATION') return 'FINANCIALCALCULATION';
   return null;
 }
 

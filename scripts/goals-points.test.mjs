@@ -161,11 +161,14 @@ test('requested daily routines are independent active habits', () => {
   const expected = [
     'Gym', 'Meditation', 'Eye care', 'Wake up before 8',
     'Healthy drink morning', 'Healthy drink evening', 'Night skin care',
+    'Night brush',
     'No junk food', 'No sugar', 'No Social Media', 'Manifestation',
     'Chess',
-    'Office work', 'O', 'Book read and communication practice', 'L1', 'L2', 'L3', 'M'
+    'Office work', 'O', 'Book read and communication practice',
+    'Financial calculation',
+    'L1', 'L2', 'L3', 'M'
   ];
-  assert.deepEqual(Array.from(history.HABIT_TASKS), expected, 'Daily habits follow Health → Chess/career → Communication order');
+  assert.deepEqual(Array.from(history.HABIT_TASKS), expected, 'Daily habits follow Health → Chess/career → Communication → Money order');
   for (const task of expected) {
     assert.equal(history.REMOVED_HABIT_TASKS.includes(task), false, `${task} is not removed`);
     const clientCode = history.normalizeStrikeCode(task);
@@ -211,6 +214,18 @@ test('requested daily routines are independent active habits', () => {
   assert.equal(rollover.ACTIVE_HABIT_CODES.has('ICESKINCARE'), false);
   assert.equal(rollover.ACTIVE_HABIT_CODES.has('SKINCAREEVENING'), true);
   assert.equal(rollover.ACTIVE_HABIT_CODES.has('STUDY2'), true);
+  assert.equal(history.normalizeStrikeCode('Night brush'), 'NIGHTBRUSH');
+  assert.equal(rollover.normalizeHabitCode('Night brush'), 'NIGHTBRUSH');
+  assert.equal(history.habitPriority('Night brush'), 'health');
+  assert.equal(history.habitBlock('Night brush'), 'evening');
+  assert.equal(history.defaultHabitWeight('Night brush'), 1);
+  assert.equal(history.normalizeStrikeCode('Financial calculation'), 'FINANCIALCALCULATION');
+  assert.equal(rollover.normalizeHabitCode('Financial calculation'), 'FINANCIALCALCULATION');
+  assert.equal(history.habitPriority('Financial calculation'), 'other');
+  assert.equal(history.habitBlock('Financial calculation'), 'evening');
+  assert.equal(history.defaultHabitWeight('Financial calculation'), 1);
+  assert.equal(rollover.ACTIVE_HABIT_CODES.has('NIGHTBRUSH'), true);
+  assert.equal(rollover.ACTIVE_HABIT_CODES.has('FINANCIALCALCULATION'), true);
 });
 
 const september7 = [
