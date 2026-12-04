@@ -6,6 +6,7 @@ import { buildMustFocusDayProgress, istFocusDateKey } from '@/lib/must-focus-tar
 import { generateAndStoreDailyReview } from '@/lib/ai/daily-review-store';
 import { purgeClosedExpenseMonthsInDb } from '@/lib/goals/expense-purge-prisma';
 import { BOOK_SPEAKING_GENERIC_LABEL, bookSpeakingLabel, bookSpeakingTaskTextVariants, isBookReadingDay, isBookSpeakingText } from '@/lib/goals/book-speaking';
+import { COMMUNICATION_PRACTICE_LABEL, isCommunicationPracticeDay } from '@/lib/goals/communication-schedule';
 import { mappedDuplicateHabitCode } from '@/lib/goals/habit-dedupe';
 
 const ownerKey = 'default';
@@ -17,7 +18,7 @@ const WEEKLY_SUMMARY_NOTE_PREFIX = 'weekly-summary:';
 const MONTHLY_SUMMARY_RECIPIENT = 'gouda3859@gmail.com';
 const MONTHLY_RESET_DAY = 1;
 const DAILY_PRIORITY_FOCUS_KEYS = ['OFFICEWORK2', 'STUDY2', 'BOOK', 'GYM'] as const;
-const ACTIVE_HABIT_CODES = new Set(['O', 'L1', 'L2', 'L3', 'M', 'MEDITATION', 'GYM', 'HEALTHYDRINKMORNING', 'HEALTHYDRINKEVENING', 'SKINCAREEVENING', 'STUDY2', 'EYECARE', 'BOOK', 'OFFICEWORK2', 'SLEEP', 'NOJUNK', 'NOSUGAR', 'NOSOCIAL', 'MANIFEST', 'NIGHTBRUSH', 'FINANCIALCALCULATION']);
+const ACTIVE_HABIT_CODES = new Set(['O', 'L1', 'L2', 'L3', 'M', 'MEDITATION', 'GYM', 'HEALTHYDRINKMORNING', 'HEALTHYDRINKEVENING', 'SKINCAREEVENING', 'STUDY2', 'EYECARE', 'BOOK', 'OFFICEWORK2', 'SLEEP', 'NOJUNK', 'NOSUGAR', 'NOSOCIAL', 'MANIFEST', 'NIGHTBRUSH', 'FINANCIALCALCULATION', 'COMMUNICATIONPRACTICE']);
 type MustTaskFocusMinutes = Record<(typeof DAILY_PRIORITY_FOCUS_KEYS)[number], number>;
 
 function emptyMustTaskFocusMinutes(): MustTaskFocusMinutes {
@@ -65,7 +66,8 @@ const habitLabels: Record<string, string> = {
   EYECARE: 'Eye care',
   SALTGARGLE: 'Salt water gargle',
   NIGHTBRUSH: 'Night brush',
-  FINANCIALCALCULATION: 'Financial calculation'
+  FINANCIALCALCULATION: 'Financial calculation',
+  COMMUNICATIONPRACTICE: COMMUNICATION_PRACTICE_LABEL
 };
 
 const habitDefaultWeights: Record<string, number> = {
@@ -109,7 +111,8 @@ const habitDefaultWeights: Record<string, number> = {
   EYECARE: 2,
   SALTGARGLE: 2,
   NIGHTBRUSH: 1,
-  FINANCIALCALCULATION: 1
+  FINANCIALCALCULATION: 1,
+  COMMUNICATIONPRACTICE: 1
 };
 
 export const dynamic = 'force-dynamic';
@@ -192,6 +195,7 @@ function normalizeHabitCode(text: string) {
   if (compact === 'MANIFESTATION' || compact === 'MANIFESTNATION') return 'MANIFEST';
   if (compact === 'NIGHTBRUSH') return 'NIGHTBRUSH';
   if (compact === 'FINANCIALCALCULATION') return 'FINANCIALCALCULATION';
+  if (compact === 'COMMUNICATIONPRACTICE') return 'COMMUNICATIONPRACTICE';
   return null;
 }
 
@@ -670,6 +674,7 @@ async function recordHabitMisses() {
       const code = normalizeHabitCode(task.text);
       if (!code || !ACTIVE_HABIT_CODES.has(code) || plannedCodes.has(code) || handledHabitCodes.has(code)) return [];
       if (code === 'BOOK' && !isBookReadingDay(missedDateKey)) return [];
+      if (code === 'COMMUNICATIONPRACTICE' && !isCommunicationPracticeDay(missedDateKey)) return [];
       const id = `habit-miss-${missedDateKey}-${code}`;
       const taskText = code === 'BOOK' ? bookSpeakingLabel(missedDateKey) : habitLabels[code] || task.text;
       const points = taskWeightFromNote(task.note, habitDefaultWeights[code] ?? 1);

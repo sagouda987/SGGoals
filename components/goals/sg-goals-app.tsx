@@ -4,7 +4,7 @@ import { chessTaskText } from '@/lib/goals/chess-migration';
 import { dedupeHabitStore, isRemovedDuplicateHabitText, mappedDuplicateHabitCode } from '@/lib/goals/habit-dedupe';
 import { chessSubtasksComplete, isChessHabitText, withChessDayState } from '@/lib/goals/chess-subtasks';
 
-import { DailyChessMetrics, DailySteps } from './daily-chess-metrics';
+import { DailySteps } from './daily-chess-metrics';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ReviewConnectionStatus } from './connection-status';
@@ -50,6 +50,7 @@ import {
 } from '@/lib/goals/expense-budget';
 import { buildRecentSummary, formatIstTime, formatTrackedMinutes, type RecentWindowMode } from '@/lib/goals/recent-activity';
 import { BOOK_SPEAKING_GENERIC_LABEL, LEGACY_BOOK_LABEL, bookSpeakingLabel, bookSpeakingTaskText, isBookReadingDay, isBookSpeakingText } from '@/lib/goals/book-speaking';
+import { COMMUNICATION_PRACTICE_LABEL, isCommunicationPracticeDay, isCommunicationPracticeText } from '@/lib/goals/communication-schedule';
 import { OFFICE_SUBTASK_EMPTY_PROMPT, OFFICE_SUBTASK_PLACEHOLDER, carryUnfinishedOfficeSubtasks, isOfficeWorkText, officeWorkSubtasksComplete, unfinishedOfficeSubtasksFrom, withOfficeWorkDayState } from '@/lib/goals/office-subtasks';
 import type { NextActionRecommendation } from '@/lib/ai/schema';
 import type { StoredDailyReview } from '@/lib/ai/daily-review-schema';
@@ -86,8 +87,8 @@ type GoalTask = {
 };
 
 type ActivityKind = 'completion' | 'failure' | 'undo' | 'rest' | 'strike-reset' | 'monthly-summary' | 'weekly-summary' | 'focus-session' | 'focus-correction';
-type StrikeCode = 'O' | 'O1' | 'O2' | 'O3' | 'L1' | 'L2' | 'L3' | 'M' | 'B' | 'PRACTISEB' | 'MEDITATION' | 'LANGUAGE' | 'GYM' | 'HEALTHYDRINKMORNING' | 'HEALTHYDRINKEVENING' | 'SKINCAREMORNING' | 'SKINCAREEVENING' | 'ICESKINCARE' | 'YOUTUBEVIDEO' | 'CHESSPRACTICE' | 'CHESSTARGET' | 'CHESSENDGAME' | 'CHESSSTUDY' | 'DBTSQL' | 'NOMB' | 'NOSEX' | 'BOOK' | 'STUDY2' | 'STUDY4H' | 'STUDY1H' | 'OFFICEWORK2' | 'SLEEP' | 'NOJUNK' | 'NOSUGAR' | 'MANIFEST' | 'NOSOCIAL' | 'NOE' | 'EYECARE' | 'SALTGARGLE' | 'NIGHTBRUSH' | 'FINANCIALCALCULATION';
-type StrikeFamily = 'O' | 'L' | 'M' | 'B' | 'PRACTISEB' | 'MEDITATION' | 'LANGUAGE' | 'GYM' | 'HEALTHYDRINKMORNING' | 'HEALTHYDRINKEVENING' | 'SKINCAREMORNING' | 'SKINCAREEVENING' | 'ICESKINCARE' | 'YOUTUBEVIDEO' | 'CHESSPRACTICE' | 'CHESSTARGET' | 'CHESSENDGAME' | 'CHESSSTUDY' | 'DBTSQL' | 'NOMB' | 'NOSEX' | 'BOOK' | 'STUDY2' | 'STUDY4H' | 'STUDY1H' | 'OFFICEWORK2' | 'SLEEP' | 'NOJUNK' | 'NOSUGAR' | 'MANIFEST' | 'NOSOCIAL' | 'NOE' | 'EYECARE' | 'SALTGARGLE' | 'NIGHTBRUSH' | 'FINANCIALCALCULATION';
+type StrikeCode = 'O' | 'O1' | 'O2' | 'O3' | 'L1' | 'L2' | 'L3' | 'M' | 'B' | 'PRACTISEB' | 'MEDITATION' | 'LANGUAGE' | 'GYM' | 'HEALTHYDRINKMORNING' | 'HEALTHYDRINKEVENING' | 'SKINCAREMORNING' | 'SKINCAREEVENING' | 'ICESKINCARE' | 'YOUTUBEVIDEO' | 'CHESSPRACTICE' | 'CHESSTARGET' | 'CHESSENDGAME' | 'CHESSSTUDY' | 'DBTSQL' | 'NOMB' | 'NOSEX' | 'BOOK' | 'STUDY2' | 'STUDY4H' | 'STUDY1H' | 'OFFICEWORK2' | 'SLEEP' | 'NOJUNK' | 'NOSUGAR' | 'MANIFEST' | 'NOSOCIAL' | 'NOE' | 'EYECARE' | 'SALTGARGLE' | 'NIGHTBRUSH' | 'FINANCIALCALCULATION' | 'COMMUNICATIONPRACTICE';
+type StrikeFamily = 'O' | 'L' | 'M' | 'B' | 'PRACTISEB' | 'MEDITATION' | 'LANGUAGE' | 'GYM' | 'HEALTHYDRINKMORNING' | 'HEALTHYDRINKEVENING' | 'SKINCAREMORNING' | 'SKINCAREEVENING' | 'ICESKINCARE' | 'YOUTUBEVIDEO' | 'CHESSPRACTICE' | 'CHESSTARGET' | 'CHESSENDGAME' | 'CHESSSTUDY' | 'DBTSQL' | 'NOMB' | 'NOSEX' | 'BOOK' | 'STUDY2' | 'STUDY4H' | 'STUDY1H' | 'OFFICEWORK2' | 'SLEEP' | 'NOJUNK' | 'NOSUGAR' | 'MANIFEST' | 'NOSOCIAL' | 'NOE' | 'EYECARE' | 'SALTGARGLE' | 'NIGHTBRUSH' | 'FINANCIALCALCULATION' | 'COMMUNICATIONPRACTICE';
 
 type GoalActivity = {
   id: string;
@@ -260,6 +261,7 @@ const HABIT_TASKS = [
   'O',
   // 3) Communication
   LEGACY_BOOK_LABEL,
+  COMMUNICATION_PRACTICE_LABEL,
   // 4) Money
   'Financial calculation',
   // Remaining legacy short codes kept, unchanged, at the end.
@@ -270,9 +272,12 @@ const HABIT_TASKS = [
 ];
 function habitTasksFor(dateKey: string) {
   return HABIT_TASKS.flatMap((text) => {
-    if (text !== LEGACY_BOOK_LABEL) return [text];
-    if (!isBookReadingDay(dateKey)) return [];
-    return [bookSpeakingTaskText(dateKey)];
+    if (text === LEGACY_BOOK_LABEL) {
+      if (!isBookReadingDay(dateKey)) return [];
+      return [bookSpeakingTaskText(dateKey)];
+    }
+    if (text === COMMUNICATION_PRACTICE_LABEL && !isCommunicationPracticeDay(dateKey)) return [];
+    return [text];
   });
 }
 
@@ -302,7 +307,7 @@ const REMOVED_HABIT_TASKS = [
   'Chess: 30 puzzles (85%+ accuracy) + 3 rapid 15+10 + review losses',
   'Chess endgame 15 min',
 ];
-const NO_SUBTASK_STRIKE_CODES: StrikeCode[] = ['O', 'O1', 'O2', 'O3', 'L1', 'L2', 'L3', 'M', 'MEDITATION', 'LANGUAGE', 'GYM', 'HEALTHYDRINKMORNING', 'HEALTHYDRINKEVENING', 'SKINCAREMORNING', 'SKINCAREEVENING', 'ICESKINCARE', 'YOUTUBEVIDEO', 'CHESSPRACTICE', 'CHESSTARGET', 'CHESSENDGAME', 'CHESSSTUDY', 'DBTSQL', 'NOMB', 'NOSEX', 'EYECARE', 'NOSOCIAL', 'MANIFEST', 'NIGHTBRUSH', 'FINANCIALCALCULATION'];
+const NO_SUBTASK_STRIKE_CODES: StrikeCode[] = ['O', 'O1', 'O2', 'O3', 'L1', 'L2', 'L3', 'M', 'MEDITATION', 'LANGUAGE', 'GYM', 'HEALTHYDRINKMORNING', 'HEALTHYDRINKEVENING', 'SKINCAREMORNING', 'SKINCAREEVENING', 'ICESKINCARE', 'YOUTUBEVIDEO', 'CHESSPRACTICE', 'CHESSTARGET', 'CHESSENDGAME', 'CHESSSTUDY', 'DBTSQL', 'NOMB', 'NOSEX', 'EYECARE', 'NOSOCIAL', 'MANIFEST', 'NIGHTBRUSH', 'FINANCIALCALCULATION', 'COMMUNICATIONPRACTICE'];
 const AUTO_HABIT_MISS_NOTE = 'auto-habit-miss';
 const HABIT_MISS_ROLLOVER_KEY = 'sg-goals-habit-miss-rollover-v1';
 
@@ -347,7 +352,8 @@ const habitLabels: Partial<Record<StrikeCode, string>> = {
   EYECARE: 'Eye care',
   SALTGARGLE: 'Salt water gargle',
   NIGHTBRUSH: 'Night brush',
-  FINANCIALCALCULATION: 'Financial calculation'
+  FINANCIALCALCULATION: 'Financial calculation',
+  COMMUNICATIONPRACTICE: COMMUNICATION_PRACTICE_LABEL
 };
 const habitDefaultWeights: Partial<Record<StrikeCode, number>> = {
   O: 1,
@@ -390,7 +396,8 @@ const habitDefaultWeights: Partial<Record<StrikeCode, number>> = {
   MANIFEST: 1,
   SLEEP: 2,
   NIGHTBRUSH: 1,
-  FINANCIALCALCULATION: 1
+  FINANCIALCALCULATION: 1,
+  COMMUNICATIONPRACTICE: 1
 };
 const DAILY_PRIORITY_STRIKE_KEYS = ['OFFICEWORK2', 'STUDY2', 'BOOK', 'GYM'] as const;
 const DAILY_PRIORITY_FOCUS_COLORS: Record<(typeof DAILY_PRIORITY_STRIKE_KEYS)[number], string> = {
@@ -972,6 +979,7 @@ function normalizeStrikeCode(text: string): StrikeCode | null {
   if (compact === 'MANIFESTATION' || compact === 'MANIFESTNATION') return 'MANIFEST';
   if (compact === 'NIGHTBRUSH') return 'NIGHTBRUSH';
   if (compact === 'FINANCIALCALCULATION') return 'FINANCIALCALCULATION';
+  if (compact === 'COMMUNICATIONPRACTICE') return 'COMMUNICATIONPRACTICE';
   return null;
 }
 
@@ -981,14 +989,14 @@ function habitLabelForDay(code: StrikeCode, dateKey: string) {
 
 function habitBlock(text: string): Exclude<Block, 'habit'> {
   const code = normalizeStrikeCode(text);
-  if (['L2', 'LANGUAGE', 'STUDY1H', 'OFFICEWORK2', 'HEALTHYDRINKEVENING'].includes(code ?? '')) return 'afternoon';
+  if (['L2', 'LANGUAGE', 'STUDY1H', 'OFFICEWORK2', 'HEALTHYDRINKEVENING', 'COMMUNICATIONPRACTICE'].includes(code ?? '')) return 'afternoon';
   if (['GYM', 'SKINCAREEVENING', 'NIGHTBRUSH', 'NOJUNK', 'NOSUGAR', 'NOSOCIAL', 'L3', 'M', 'PRACTISEB', 'FINANCIALCALCULATION'].includes(code ?? '')) return 'evening';
   return 'morning';
 }
 
 const HEALTH_HABIT_CODES: StrikeCode[] = ['GYM', 'MEDITATION', 'EYECARE', 'SLEEP', 'NOMB', 'NOSEX', 'HEALTHYDRINKMORNING', 'HEALTHYDRINKEVENING', 'SKINCAREMORNING', 'SKINCAREEVENING', 'ICESKINCARE', 'NIGHTBRUSH', 'NOJUNK', 'NOSUGAR', 'NOSOCIAL', 'MANIFEST'];
 const CAREER_HABIT_CODES: StrikeCode[] = ['CHESSSTUDY', 'CHESSPRACTICE', 'CHESSTARGET', 'CHESSENDGAME', 'OFFICEWORK2', 'O', 'O1', 'O2', 'O3', 'DBTSQL', 'STUDY2', 'STUDY4H', 'STUDY1H'];
-const COMMUNICATION_HABIT_CODES: StrikeCode[] = ['BOOK', 'PRACTISEB', 'B', 'LANGUAGE'];
+const COMMUNICATION_HABIT_CODES: StrikeCode[] = ['BOOK', 'PRACTISEB', 'B', 'LANGUAGE', 'COMMUNICATIONPRACTICE'];
 const TODAY_PRIORITY_ORDER: Priority[] = ['health', 'career', 'communication', 'looks', 'other'];
 
 function habitPriority(text: string): Priority {
@@ -1228,10 +1236,6 @@ const DROPPED_STUDY_TASK_REWRITES: Record<string, { text: string; note?: string 
     text: 'Chess study: 4 hours (puzzles, games review, openings, endgames)',
     note: 'Replace study slot'
   },
-  'Communication practice': {
-    text: 'Book read + communication practice',
-    note: '30 min weekdays, 45 weekends'
-  },
   'Communication practice daily - 7/7': {
     text: 'Book read + communication practice daily - 7/7'
   },
@@ -1322,6 +1326,10 @@ function ensureHabitTemplates(store: GoalsStore, activities: GoalActivity[] = []
       return;
     }
     if (isBookSpeakingText(task.text) && !isBookReadingDay(todayKey)) {
+      changed = true;
+      return;
+    }
+    if (isCommunicationPracticeText(task.text) && !isCommunicationPracticeDay(todayKey)) {
       changed = true;
       return;
     }
@@ -1427,7 +1435,7 @@ function buildStrikeCounts(activities: GoalActivity[], todayTasks: GoalTask[], t
   };
   const counterCycleStart = buildCounterCycleStart(todayKey);
   const counterResetAt = Math.max(new Date(`${counterCycleStart}T03:00:00+05:30`).getTime(), new Date(COUNTER_FORCE_RESET_AT).getTime());
-  const resetAt: Record<StrikeFamily, number> = { O: counterResetAt, L: counterResetAt, M: counterResetAt, B: counterResetAt, PRACTISEB: counterResetAt, MEDITATION: counterResetAt, LANGUAGE: counterResetAt, GYM: counterResetAt, HEALTHYDRINKMORNING: counterResetAt, HEALTHYDRINKEVENING: counterResetAt, SKINCAREMORNING: counterResetAt, SKINCAREEVENING: counterResetAt, ICESKINCARE: counterResetAt, YOUTUBEVIDEO: counterResetAt, CHESSPRACTICE: counterResetAt, CHESSTARGET: counterResetAt, CHESSENDGAME: counterResetAt, CHESSSTUDY: counterResetAt, DBTSQL: counterResetAt, NOMB: counterResetAt, NOSEX: counterResetAt, BOOK: counterResetAt, STUDY2: counterResetAt, STUDY4H: counterResetAt, STUDY1H: counterResetAt, OFFICEWORK2: counterResetAt, SLEEP: counterResetAt, NOJUNK: counterResetAt, NOSUGAR: counterResetAt, MANIFEST: counterResetAt, NOSOCIAL: counterResetAt, NOE: counterResetAt, EYECARE: counterResetAt, SALTGARGLE: counterResetAt, NIGHTBRUSH: counterResetAt, FINANCIALCALCULATION: counterResetAt };
+  const resetAt: Record<StrikeFamily, number> = { O: counterResetAt, L: counterResetAt, M: counterResetAt, B: counterResetAt, PRACTISEB: counterResetAt, MEDITATION: counterResetAt, LANGUAGE: counterResetAt, GYM: counterResetAt, HEALTHYDRINKMORNING: counterResetAt, HEALTHYDRINKEVENING: counterResetAt, SKINCAREMORNING: counterResetAt, SKINCAREEVENING: counterResetAt, ICESKINCARE: counterResetAt, YOUTUBEVIDEO: counterResetAt, CHESSPRACTICE: counterResetAt, CHESSTARGET: counterResetAt, CHESSENDGAME: counterResetAt, CHESSSTUDY: counterResetAt, DBTSQL: counterResetAt, NOMB: counterResetAt, NOSEX: counterResetAt, BOOK: counterResetAt, STUDY2: counterResetAt, STUDY4H: counterResetAt, STUDY1H: counterResetAt, OFFICEWORK2: counterResetAt, SLEEP: counterResetAt, NOJUNK: counterResetAt, NOSUGAR: counterResetAt, MANIFEST: counterResetAt, NOSOCIAL: counterResetAt, NOE: counterResetAt, EYECARE: counterResetAt, SALTGARGLE: counterResetAt, NIGHTBRUSH: counterResetAt, FINANCIALCALCULATION: counterResetAt, COMMUNICATIONPRACTICE: counterResetAt };
   const familyForCode = (code: StrikeCode): StrikeFamily => {
     if (code.startsWith('O')) return 'O';
     if (code.startsWith('L')) return 'L';
@@ -1469,7 +1477,8 @@ function buildStrikeCounts(activities: GoalActivity[], todayTasks: GoalTask[], t
         activity.note === 'EYECARE' ||
         activity.note === 'SALTGARGLE' ||
         activity.note === 'NIGHTBRUSH' ||
-        activity.note === 'FINANCIALCALCULATION'
+        activity.note === 'FINANCIALCALCULATION' ||
+        activity.note === 'COMMUNICATIONPRACTICE'
           ? activity.note
           : null;
       if (!family) return;
@@ -1523,10 +1532,11 @@ function buildStrikeCounts(activities: GoalActivity[], todayTasks: GoalTask[], t
     eyeCare: codes.has('EYECARE'),
     saltGargle: codes.has('SALTGARGLE'),
     nightBrush: codes.has('NIGHTBRUSH'),
-    financialCalculation: codes.has('FINANCIALCALCULATION')
+    financialCalculation: codes.has('FINANCIALCALCULATION'),
+    communicationPractice: codes.has('COMMUNICATIONPRACTICE')
   }));
   const dayResultMap = new Map(dayResults.map((day) => [day.day, day]));
-  const emptyDay = { day: todayKey, o: false, l: false, m: false, b: false, meditation: false, language: false, gym: false, healthyDrinkMorning: false, healthyDrinkEvening: false, skinCareMorning: false, skinCareEvening: false, book: false, study2: false, officeWork2: false, sleep: false, noJunk: false, manifest: false, noSocial: false, noE: false, eyeCare: false, saltGargle: false, nightBrush: false, financialCalculation: false };
+  const emptyDay = { day: todayKey, o: false, l: false, m: false, b: false, meditation: false, language: false, gym: false, healthyDrinkMorning: false, healthyDrinkEvening: false, skinCareMorning: false, skinCareEvening: false, book: false, study2: false, officeWork2: false, sleep: false, noJunk: false, manifest: false, noSocial: false, noE: false, eyeCare: false, saltGargle: false, nightBrush: false, financialCalculation: false, communicationPractice: false };
   const dayCompleteForFamily = (day: typeof emptyDay, family: StrikeFamily) => {
     if (family === 'O') return day.o;
     if (family === 'L') return day.l;
@@ -1550,19 +1560,24 @@ function buildStrikeCounts(activities: GoalActivity[], todayTasks: GoalTask[], t
     if (family === 'EYECARE') return day.eyeCare;
     if (family === 'NIGHTBRUSH') return day.nightBrush;
     if (family === 'FINANCIALCALCULATION') return day.financialCalculation;
+    if (family === 'COMMUNICATIONPRACTICE') return day.communicationPractice;
     return day.saltGargle;
   };
   const buildFamilyStreak = (family: StrikeFamily) => {
     const cursor = new Date(`${todayKey}T00:00:00`);
     const cycleStart = new Date(`${counterCycleStart}T00:00:00`);
     const todayResult = dayResultMap.get(todayKey) || emptyDay;
-    if (!dayCompleteForFamily(todayResult, family) && !(family === 'BOOK' && !isBookReadingDay(todayKey))) {
+    if (!dayCompleteForFamily(todayResult, family) && !(family === 'BOOK' && !isBookReadingDay(todayKey)) && !(family === 'COMMUNICATIONPRACTICE' && !isCommunicationPracticeDay(todayKey))) {
       cursor.setDate(cursor.getDate() - 1);
     }
     let streak = 0;
     while (cursor >= cycleStart) {
       const key = toISODate(cursor);
       if (family === 'BOOK' && !isBookReadingDay(key)) {
+        cursor.setDate(cursor.getDate() - 1);
+        continue;
+      }
+      if (family === 'COMMUNICATIONPRACTICE' && !isCommunicationPracticeDay(key)) {
         cursor.setDate(cursor.getDate() - 1);
         continue;
       }
@@ -1598,6 +1613,7 @@ function buildStrikeCounts(activities: GoalActivity[], todayTasks: GoalTask[], t
     saltGargle: dayResults.filter((day) => day.saltGargle).length,
     nightBrush: dayResults.filter((day) => day.nightBrush).length,
     financialCalculation: dayResults.filter((day) => day.financialCalculation).length,
+    communicationPractice: dayResults.filter((day) => day.communicationPractice).length,
     streaks: {
       O: buildFamilyStreak('O'),
       L: buildFamilyStreak('L'),
@@ -1621,7 +1637,8 @@ function buildStrikeCounts(activities: GoalActivity[], todayTasks: GoalTask[], t
       EYECARE: buildFamilyStreak('EYECARE'),
       SALTGARGLE: buildFamilyStreak('SALTGARGLE'),
       NIGHTBRUSH: buildFamilyStreak('NIGHTBRUSH'),
-      FINANCIALCALCULATION: buildFamilyStreak('FINANCIALCALCULATION')
+      FINANCIALCALCULATION: buildFamilyStreak('FINANCIALCALCULATION'),
+      COMMUNICATIONPRACTICE: buildFamilyStreak('COMMUNICATIONPRACTICE')
     },
     counterCycleStart,
     resetAt,
@@ -4037,7 +4054,7 @@ export function SgGoalsApp() {
       `Best streak: ${streaks.best} day(s)`,
       `Day counter: ${dayCounter}`,
       `Weekly plan: Main=${weeklyPlan.mainGoal || 'Not set'}; Study=${weeklyPlan.studyPlan || 'Not set'}; Work=${weeklyPlan.workPlan || 'Not set'}; Health=${weeklyPlan.healthPlan || 'Not set'}; Notes=${weeklyPlan.notes || 'None'}`,
-      `Strike counts: O=${strikeCounts.o}, L=${strikeCounts.l}, M=${strikeCounts.m}, Meditation=${strikeCounts.meditation}, Language learn=${strikeCounts.language}, Gym=${strikeCounts.gym}, Book reading (every other day${isBookReadingDay(currentDateKey) ? '; scheduled today' : '; off today'})=${strikeCounts.book}, Chess=${strikeCounts.study2}, Office work=${strikeCounts.officeWork2}, Wake up before 8=${strikeCounts.sleep}, No Social Media=${strikeCounts.noSocial}, Manifestation=${strikeCounts.manifest}`,
+      `Strike counts: O=${strikeCounts.o}, L=${strikeCounts.l}, M=${strikeCounts.m}, Meditation=${strikeCounts.meditation}, Language learn=${strikeCounts.language}, Gym=${strikeCounts.gym}, Book reading (every other day${isBookReadingDay(currentDateKey) ? '; scheduled today' : '; off today'})=${strikeCounts.book}, Communication practice (weekly on Sunday${isCommunicationPracticeDay(currentDateKey) ? '; scheduled today' : '; off today'})=${strikeCounts.communicationPractice}, Chess=${strikeCounts.study2}, Office work=${strikeCounts.officeWork2}, Wake up before 8=${strikeCounts.sleep}, No Social Media=${strikeCounts.noSocial}, Manifestation=${strikeCounts.manifest}`,
       `Next target (${formatMinutes(targetDurationMinutes)} timer): ${
         targetTasks.length
           ? targetTasks.map((task) => `${task.text}${targetTaskMinutes[task.id] ? ` (${targetTaskMinutes[task.id]}m)` : ''}`).join(', ')
@@ -4576,7 +4593,6 @@ export function SgGoalsApp() {
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <p className="break-words text-xs font-bold text-[#e8e8f5]">{item.label}</p>
-                    {item.code === 'STUDY2' ? <DailyChessMetrics dateKey={focusTargetDateKey} studyMinutes={item.minutes} done={Boolean(item.task?.done)} onComplete={() => { if (item.task) completeMeasuredTask(item.task, 'STUDY2'); }} /> : null}
                     <p className="mt-1 text-lg font-bold" style={{ color: item.color }}>{formatMinutes(item.minutes) || '0m'}{targetMinutes ? <span className="text-xs font-normal text-[#8b8bb3]"> / {formatMinutes(targetMinutes)}</span> : null}</p>
                     {item.isActive ? <p className="mt-0.5 font-mono text-[10px] text-[#00d97e]">+ {formatElapsed(item.liveElapsedMs)} live</p> : null}
                   </div>

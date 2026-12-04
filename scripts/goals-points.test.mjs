@@ -49,6 +49,7 @@ const habitDedupe = loadFunctions('lib/goals/habit-dedupe.ts', ['compactHabitKey
 const bookSpeakingGlobals = {
   LEGACY_BOOK_LABEL: 'Book read and communication practice',
   BOOK_SPEAKING_GENERIC_LABEL: 'Book reading / Speaking practice',
+  COMMUNICATION_PRACTICE_LABEL: 'Communication practice',
   isBookSpeakingText: bookSpeaking.isBookSpeakingText,
   mappedDuplicateHabitCode: habitDedupe.mappedDuplicateHabitCode
 };
@@ -165,6 +166,7 @@ test('requested daily routines are independent active habits', () => {
     'No junk food', 'No sugar', 'No Social Media', 'Manifestation',
     'Chess',
     'Office work', 'O', 'Book read and communication practice',
+    'Communication practice',
     'Financial calculation',
     'L1', 'L2', 'L3', 'M'
   ];
@@ -226,6 +228,13 @@ test('requested daily routines are independent active habits', () => {
   assert.equal(history.defaultHabitWeight('Financial calculation'), 1);
   assert.equal(rollover.ACTIVE_HABIT_CODES.has('NIGHTBRUSH'), true);
   assert.equal(rollover.ACTIVE_HABIT_CODES.has('FINANCIALCALCULATION'), true);
+  assert.equal(history.normalizeStrikeCode('Communication practice'), 'COMMUNICATIONPRACTICE');
+  assert.equal(history.normalizeStrikeCode('Book read and communication practice'), 'BOOK');
+  assert.equal(rollover.normalizeHabitCode('Communication practice'), 'COMMUNICATIONPRACTICE');
+  assert.equal(history.habitPriority('Communication practice'), 'communication');
+  assert.equal(history.habitBlock('Communication practice'), 'afternoon');
+  assert.equal(history.defaultHabitWeight('Communication practice'), 1);
+  assert.equal(rollover.ACTIVE_HABIT_CODES.has('COMMUNICATIONPRACTICE'), true);
 });
 
 const september7 = [
