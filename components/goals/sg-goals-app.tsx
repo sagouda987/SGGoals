@@ -241,8 +241,13 @@ const SCHEDULE_BLOCKS = ['morning', 'afternoon', 'evening'] as const;
 
 // Daily checklist order follows SK priorities: Health → Chess & career → Communication → Money/other.
 // Targets/weights stay the same; only display order and section grouping change.
+// Must-follow rules stay Health habits, but are listed first and shown in their own Today group.
+const MUST_FOLLOW_RULE_CODES: StrikeCode[] = ['NOSUGAR', 'NOJUNK', 'NOSOCIAL'];
 const HABIT_TASKS = [
-  // 1) Health
+  // 1) Health — must-follow rules first, then the rest of the Health habits
+  'No sugar',
+  'No junk food',
+  'No Social Media',
   'Gym',
   'Meditation',
   'Eye care',
@@ -251,9 +256,6 @@ const HABIT_TASKS = [
   'Healthy drink evening',
   'Night skin care',
   'Night brush',
-  'No junk food',
-  'No sugar',
-  'No Social Media',
   'Manifestation',
   // 2) Chess & career
   'Chess',
@@ -1006,6 +1008,11 @@ function habitPriority(text: string): Priority {
   if (CAREER_HABIT_CODES.includes(code)) return 'career';
   if (COMMUNICATION_HABIT_CODES.includes(code)) return 'communication';
   return 'other';
+}
+
+function isMustFollowRule(text: string) {
+  const code = normalizeStrikeCode(text);
+  return Boolean(code && (MUST_FOLLOW_RULE_CODES as readonly StrikeCode[]).includes(code));
 }
 
 function habitOrderIndex(text: string, dayHabitTasks: string[]) {
@@ -4199,7 +4206,7 @@ export function SgGoalsApp() {
     const sectionTasks = activeTasks
       .filter((task) => {
         const effectivePriority = isHabitTask(task.text) ? habitPriority(task.text) : task.priority;
-        return effectivePriority === priority && !restedTaskTexts.has(task.text);
+        return effectivePriority === priority && !restedTaskTexts.has(task.text) && !isMustFollowRule(task.text);
       })
       .sort((a, b) => habitOrderIndex(a.text, habitTasksFor(currentDateKey)) - habitOrderIndex(b.text, habitTasksFor(currentDateKey)));
     return {
@@ -4222,10 +4229,23 @@ export function SgGoalsApp() {
   }).filter((group) => group.total > 0 || group.id === 'health' || group.id === 'career' || group.id === 'communication');
 
   const restedTasks = activeTasks.filter((task) => !task.done && restedTaskTexts.has(task.text));
-  const todayDisplayGroups = restedTasks.length
-    ? [
-        ...groupedToday,
-        {
+  const mustFollowRuleTasks = activeTasks
+    .filter((task) => isMustFollowRule(task.text) && !restedTaskTexts.has(task.text))
+    .sort((a, b) => habitOrderIndex(a.text, habitTasksFor(currentDateKey)) - habitOrderIndex(b.text, habitTasksFor(currentDateKey)));
+  const mustFollowRulesGroup = {
+    id: 'must-follow-rules',
+    title: 'Must-follow rules',
+    sub: 'Tick these every day · missed if left unticked',
+    color: '#f97316',
+    tasks: mustFollowRuleTasks.filter((task) => !task.done),
+    done: mustFollowRuleTasks.filter((task) => task.done).length,
+    total: mustFollowRuleTasks.length
+  };
+  const todayDisplayGroups = [
+    mustFollowRulesGroup,
+    ...groupedToday,
+    ...(restedTasks.length
+      ? [{
           id: 'intentional-rest',
           title: 'Intentional Rest',
           sub: 'Zero points · still available to complete today',
@@ -4233,9 +4253,9 @@ export function SgGoalsApp() {
           tasks: restedTasks,
           done: 0,
           total: restedTasks.length
-        }
-      ]
-    : groupedToday;
+        }]
+      : [])
+  ];
 
   const tomorrowTasks = store.tomorrow
     .map((task) => ({ task, noteInfo: splitTaskNote(task.note) }))
@@ -6433,6 +6453,11 @@ export function SgGoalsApp() {
                                     <span className="rounded-full border border-[#ffd16640] bg-[#ffd16612] px-2 py-0.5 text-[10px] font-bold text-[#ffd166]">
                                       {taskWeight(task)} pts
                                     </span>
+                                    {scope === 'today' && isMustFollowRule(task.text) ? (
+                                      <span className="rounded-full border border-[#f9731640] bg-[#f9731612] px-2 py-0.5 text-[10px] font-bold text-[#f97316]">
+                                        Must follow
+                                      </span>
+                                    ) : null}
                                   </span>
                                   <span className="mt-1 flex flex-wrap gap-2 text-[11px] text-[#52527a]">
                                     {scope !== 'weekend' ? <span style={{ color: priorities[task.priority].color }}>{priorities[task.priority].label}</span> : null}

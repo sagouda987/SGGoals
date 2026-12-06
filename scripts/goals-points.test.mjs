@@ -60,8 +60,8 @@ const rollover = loadFunctions('app/api/goals/rollover/route.ts', [
 ], { istFocusDateKey: focus.istFocusDateKey, ...bookSpeakingGlobals });
 const pointsLogic = loadFunctions('lib/goal-points.ts', ['dailyHabitPointEvents'], { istFocusDateKey: focus.istFocusDateKey });
 const history = loadFunctions('components/goals/sg-goals-app.tsx', [
-  'HABIT_TASKS', 'REMOVED_HABIT_TASKS', 'habitDefaultWeights', 'AUTO_HABIT_MISS_NOTE', 'normalizeTaskWeight', 'taskWeight',
-  'buildScopeCompletion', 'normalizeStrikeCode', 'habitBlock', 'HEALTH_HABIT_CODES', 'CAREER_HABIT_CODES', 'COMMUNICATION_HABIT_CODES', 'habitPriority', 'isHabitTask', 'defaultHabitWeight',
+  'HABIT_TASKS', 'REMOVED_HABIT_TASKS', 'MUST_FOLLOW_RULE_CODES', 'habitDefaultWeights', 'AUTO_HABIT_MISS_NOTE', 'normalizeTaskWeight', 'taskWeight',
+  'buildScopeCompletion', 'normalizeStrikeCode', 'habitBlock', 'HEALTH_HABIT_CODES', 'CAREER_HABIT_CODES', 'COMMUNICATION_HABIT_CODES', 'habitPriority', 'isMustFollowRule', 'isHabitTask', 'defaultHabitWeight',
   'defaultTaskWeightFromText', 'activityPoints', 'toISODate', 'emptyMustTaskFocusMinutes',
   'isAutoHabitMiss', 'completedFocusMinutes', 'buildPointHistory', 'MONTHLY_SUMMARY_NOTE_PREFIX', 'parseMonthlySummary'
 ], {
@@ -160,10 +160,11 @@ test('Sunday weekly report covers the completed Sunday-to-Saturday week', () => 
 
 test('requested daily routines are independent active habits', () => {
   const expected = [
+    'No sugar', 'No junk food', 'No Social Media',
     'Gym', 'Meditation', 'Eye care', 'Wake up before 8',
     'Healthy drink morning', 'Healthy drink evening', 'Night skin care',
     'Night brush',
-    'No junk food', 'No sugar', 'No Social Media', 'Manifestation',
+    'Manifestation',
     'Chess',
     'Office work', 'O', 'Book read and communication practice',
     'Communication practice',
@@ -235,6 +236,24 @@ test('requested daily routines are independent active habits', () => {
   assert.equal(history.habitBlock('Communication practice'), 'afternoon');
   assert.equal(history.defaultHabitWeight('Communication practice'), 1);
   assert.equal(rollover.ACTIVE_HABIT_CODES.has('COMMUNICATIONPRACTICE'), true);
+  assert.deepEqual(Array.from(history.MUST_FOLLOW_RULE_CODES), ['NOSUGAR', 'NOJUNK', 'NOSOCIAL']);
+  assert.equal(history.isMustFollowRule('No sugar'), true);
+  assert.equal(history.isMustFollowRule('No junk food'), true);
+  assert.equal(history.isMustFollowRule('No Social Media'), true);
+  assert.equal(history.isMustFollowRule('Gym'), false);
+  assert.equal(history.HABIT_TASKS[0], 'No sugar');
+  assert.equal(history.HABIT_TASKS[1], 'No junk food');
+  assert.equal(history.HABIT_TASKS[2], 'No Social Media');
+  assert.equal(history.habitPriority('No sugar'), 'health');
+  assert.equal(history.habitPriority('No junk food'), 'health');
+  assert.equal(history.habitPriority('No Social Media'), 'health');
+  assert.equal(history.habitBlock('No sugar'), 'evening');
+  assert.equal(history.habitBlock('No junk food'), 'evening');
+  assert.equal(history.habitBlock('No Social Media'), 'evening');
+  assert.equal(history.defaultHabitWeight('No sugar'), 1);
+  assert.equal(history.defaultHabitWeight('No junk food'), 1);
+  assert.equal(history.defaultHabitWeight('No Social Media'), 1);
+  assert.match(goalsComponentSource, /Must-follow rules/, 'Today list has a Must-follow rules group');
 });
 
 const september7 = [
