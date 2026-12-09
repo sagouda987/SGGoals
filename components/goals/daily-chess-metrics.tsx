@@ -63,7 +63,7 @@ export function DailyChessMetrics({ dateKey }: { dateKey: string; studyMinutes?:
   return <div className="mt-2 space-y-2 text-xs font-normal text-[#e8e8f5]">
     <p className="font-bold">Blitz {chess?.blitz ?? '—'} / daily target <input aria-label="Daily blitz rating target" className={inputStyle} type="number" min="100" max="4000" disabled={saving} key={`${dateKey}-${data.blitzTarget}`} defaultValue={data.blitzTarget} onBlur={e => void save('blitzTarget', Math.round(Number(e.target.value)))} /></p>
     <p>Rapid {chess?.rapid ?? '—'} · secondary</p>
-    <p>Tick the four Chess subtasks to complete the habit: 1 hour Chess.com puzzles, 1 hour Lichess puzzles, Opening study, and Endgame study.</p>
+    <p>Tick the five Chess subtasks to complete the habit: 1 hour Chess.com puzzles, 1 hour Lichess puzzles, Opening study, Endgame study, and Read chess books.</p>
     <p>Today (IST): {chess?.games.length ?? '—'} games · {chess ? `${chess.results.wins}W ${chess.results.draws}D ${chess.results.losses}L` : 'Loading'}</p>
     <p>Tactics best {chess?.tactics ?? 'not available'} · Puzzle Rush best {chess?.puzzleRush ?? 'not available'}</p>
     {chess?.games.slice(-5).map(g => <a className="mr-2 underline" key={g.url} href={g.url} target="_blank" rel="noreferrer">{g.timeClass}: {g.result}</a>)}

@@ -1,4 +1,4 @@
-/** Keep the Chess daily habit and give it a fixed four-item subtask list. */
+/** Keep the Chess daily habit and give it a fixed five-item subtask list (no hour tracking). */
 
 import { istFocusDateKey } from '../must-focus-targets';
 
@@ -14,7 +14,8 @@ export const CHESS_SUBTASK_TEXTS = [
   '1 hour Chess.com puzzles',
   '1 hour Lichess puzzles',
   'Opening study',
-  'Endgame study'
+  'Endgame study',
+  'Read chess books'
 ] as const;
 
 function compactKey(text: string) {
@@ -78,14 +79,38 @@ export function ensureChessSubtasks(
   });
 }
 
+/**
+ * Other scopes (tomorrow and later plans): add any missing canonical subtask without
+ * resetting ticks, and drop subtasks that are not part of the fixed list.
+ */
+export function ensureChessSubtaskList(
+  subtasks: ChessSubtask[] | undefined,
+  nowIso: string,
+  nextId: () => string
+): ChessSubtask[] {
+  const byKey = new Map<string, ChessSubtask>();
+  for (const subtask of subtasks || []) {
+    const key = compactKey(subtask.text);
+    if (!byKey.has(key)) byKey.set(key, subtask);
+  }
+  return CHESS_SUBTASK_TEXTS.map((text) => {
+    const previous = byKey.get(compactKey(text));
+    if (!previous) return { id: nextId(), text, done: false, updatedAt: nowIso };
+    return previous.text === text ? previous : { ...previous, text };
+  });
+}
+
 export function withChessDayState<T extends { text: string; allowSubtasks?: boolean; subtasks?: ChessSubtask[]; updatedAt: string }>(
   task: T,
   todayKey: string,
   nowIso: string,
-  nextId: () => string
+  nextId: () => string,
+  options: { resetDaily?: boolean } = {}
 ): T {
   if (!isChessHabitText(task.text)) return task;
-  const subtasks = ensureChessSubtasks(task.subtasks, todayKey, nowIso, nextId);
+  const subtasks = options.resetDaily === false
+    ? ensureChessSubtaskList(task.subtasks, nowIso, nextId)
+    : ensureChessSubtasks(task.subtasks, todayKey, nowIso, nextId);
   const sameSubtasks =
     subtasks.length === (task.subtasks?.length ?? 0) &&
     subtasks.every((subtask, index) => subtask === task.subtasks![index]);

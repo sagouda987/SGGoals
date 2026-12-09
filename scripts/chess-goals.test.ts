@@ -10,8 +10,8 @@ async function main() {
     assert.deepEqual({ ...task, text: chessTaskText(task.text) }, { ...task, text: 'Chess' });
   }
   for (const text of ['Office work', 'Gym', 'Book reading', 'This week']) assert.equal(chessTaskText(text), text);
-  assert.equal(mustFocusTargets('2026-11-06').minutes.STUDY2, 300);
-  assert.equal(mustFocusTargets('2026-11-07').minutes.STUDY2, 420);
+  assert.equal(mustFocusTargets('2026-11-06').minutes.STUDY2, 0); // Chess no longer has an hour target
+  assert.equal(mustFocusTargets('2026-11-07').minutes.STUDY2, 0);
   assert.equal(mustFocusTargets('2026-11-08').minutes.GYM, 0);
   assert.ok(!(MUST_FOCUS_TARGET_CODES as readonly string[]).includes('GYM'));
   const originalFetch = global.fetch;

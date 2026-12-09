@@ -1,8 +1,10 @@
-import { isBookReadingDay } from '@/lib/goals/book-schedule';
-
 export const MUST_FOCUS_TARGET_START = '2026-09-04';
-export const MUST_FOCUS_TARGET_CODES = ['BOOK', 'STUDY2'] as const;
-export type MustFocusTargetCode = (typeof MUST_FOCUS_TARGET_CODES)[number];
+/**
+ * Book reading (BOOK) and Chess (STUDY2) no longer track time (Dec 2026), so no must-focus
+ * time targets remain. The per-code minute fields stay so stored history keeps its shape.
+ */
+export const MUST_FOCUS_TARGET_CODES = [] as ReadonlyArray<'BOOK' | 'STUDY2'>;
+export type MustFocusTargetCode = 'BOOK' | 'STUDY2';
 export const MUST_FOCUS_WEEKDAY_MINUTES = { BOOK: 30, GYM: 0, STUDY2: 300 };
 export const MUST_FOCUS_WEEKEND_MINUTES = { BOOK: 45, GYM: 0, STUDY2: 420 };
 
@@ -67,7 +69,8 @@ export function mustFocusTargets(dateKey: string) {
   const day = new Date(`${dateKey}T00:00:00Z`).getUTCDay();
   const weekend = day === 0 || day === 6;
   const minutes = { ...(weekend ? MUST_FOCUS_WEEKEND_MINUTES : MUST_FOCUS_WEEKDAY_MINUTES) };
-  if (!isBookReadingDay(dateKey)) minutes.BOOK = 0;
+  minutes.BOOK = 0;
+  minutes.STUDY2 = 0;
   return { weekend, minutes };
 }
 
@@ -79,8 +82,8 @@ export function buildMustFocusDayProgress(dateKey: string, input: Partial<Record
   const completedMinutes = MUST_FOCUS_TARGET_CODES.reduce((sum, code) => sum + minutes[code], 0);
   const creditedMinutes = MUST_FOCUS_TARGET_CODES.reduce((sum, code) => sum + Math.min(minutes[code], targets[code]), 0);
   const targetMinutes = MUST_FOCUS_TARGET_CODES.reduce((sum, code) => sum + targets[code], 0);
-  const percent = tracked ? Math.floor(creditedMinutes / targetMinutes * 100) : 0;
-  return { dateKey, weekend, targets, minutes, completedMinutes, creditedMinutes, targetMinutes, tracked, met, percent, complete: met === MUST_FOCUS_TARGET_CODES.length };
+  const percent = tracked && targetMinutes > 0 ? Math.floor(creditedMinutes / targetMinutes * 100) : 0;
+  return { dateKey, weekend, targets, minutes, completedMinutes, creditedMinutes, targetMinutes, tracked, met, percent, complete: MUST_FOCUS_TARGET_CODES.length > 0 && met === MUST_FOCUS_TARGET_CODES.length };
 }
 
 export function buildMustFocusTargetProgress(sessions: FocusSession[], todayKey: string) {

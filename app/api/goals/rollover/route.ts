@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { dailyHabitPointEvents } from '@/lib/goal-points';
 import { applyFocusCorrections } from '@/lib/focus-corrections';
-import { buildMustFocusDayProgress, istFocusDateKey } from '@/lib/must-focus-targets';
+import { buildMustFocusDayProgress, istFocusDateKey, MUST_FOCUS_TARGET_CODES } from '@/lib/must-focus-targets';
 import { generateAndStoreDailyReview } from '@/lib/ai/daily-review-store';
 import { purgeClosedExpenseMonthsInDb } from '@/lib/goals/expense-purge-prisma';
 import { BOOK_SPEAKING_GENERIC_LABEL, bookSpeakingLabel, bookSpeakingTaskTextVariants, isBookReadingDay, isBookSpeakingText } from '@/lib/goals/book-speaking';
@@ -285,7 +285,8 @@ function buildMonthlySummaryPdf(summary: {
   ];
   summary.days.filter((day) => day.completedPoints || day.failedPoints || day.focusMinutes).forEach((day) => {
     const target = buildMustFocusDayProgress(day.dateKey, day.mustTaskFocusMinutes);
-    lines.push(`${day.dateKey} | Done ${day.completedPoints} | Failed ${day.failedPoints} | Focus ${day.focusMinutes}m | Target ${target.percent}% (${target.completedMinutes}/${target.targetMinutes}m, ${target.met}/2) | Office ${day.mustTaskFocusMinutes.OFFICEWORK2}m | Chess ${day.mustTaskFocusMinutes.STUDY2}m | Book ${day.mustTaskFocusMinutes.BOOK}m | Gym ${day.mustTaskFocusMinutes.GYM}m`);
+    const targetText = MUST_FOCUS_TARGET_CODES.length ? ` | Target ${target.percent}% (${target.completedMinutes}/${target.targetMinutes}m, ${target.met}/${MUST_FOCUS_TARGET_CODES.length})` : '';
+    lines.push(`${day.dateKey} | Done ${day.completedPoints} | Failed ${day.failedPoints} | Focus ${day.focusMinutes}m${targetText} | Office ${day.mustTaskFocusMinutes.OFFICEWORK2}m | Gym ${day.mustTaskFocusMinutes.GYM}m`);
   });
   const content = `BT\n/F1 8 Tf\n40 760 Td\n${lines.map((line, index) => `${index ? '0 -13 Td\n' : ''}(${escapePdfText(line)}) Tj`).join('\n')}\nET`;
   const objects = [

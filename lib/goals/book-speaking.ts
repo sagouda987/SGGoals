@@ -1,7 +1,7 @@
 import { MUST_FOCUS_WEEKDAY_MINUTES, MUST_FOCUS_WEEKEND_MINUTES } from '@/lib/must-focus-targets';
-import { BOOK_SPEAKING_START_DATE, bookSpeakingMode } from '@/lib/goals/book-schedule';
+import { BOOK_SPEAKING_START_DATE, bookSpeakingMode, isBookReadingWeeklyEra } from '@/lib/goals/book-schedule';
 
-export { BOOK_SPEAKING_START_DATE, bookSpeakingMode, isBookReadingDay } from '@/lib/goals/book-schedule';
+export { BOOK_SPEAKING_START_DATE, BOOK_READING_WEEKLY_START_DATE, bookSpeakingMode, isBookReadingDay, isBookReadingWeeklyEra } from '@/lib/goals/book-schedule';
 export type { BookSpeakingMode } from '@/lib/goals/book-schedule';
 
 /**
@@ -23,6 +23,7 @@ export const BOOK_SPEAKING_GENERIC_LABEL = 'Book reading / Speaking practice';
 const DAY_MS = 86400000;
 
 export function bookSpeakingLabel(dateKey: string) {
+  if (isBookReadingWeeklyEra(dateKey)) return 'Book reading';
   const mode = bookSpeakingMode(dateKey);
   if (mode === 'book') return 'Book reading';
   if (mode === 'speaking') return 'Speaking practice';
@@ -30,6 +31,7 @@ export function bookSpeakingLabel(dateKey: string) {
 }
 
 export function bookSpeakingEmoji(dateKey: string) {
+  if (isBookReadingWeeklyEra(dateKey)) return '📖';
   const mode = bookSpeakingMode(dateKey);
   return mode === 'book' ? '📖' : mode === 'speaking' ? '🗣️' : '📚';
 }
@@ -40,9 +42,14 @@ export function bookSpeakingTargetMinutes(dateKey: string) {
   return (weekend ? MUST_FOCUS_WEEKEND_MINUTES : MUST_FOCUS_WEEKDAY_MINUTES).BOOK;
 }
 
-/** Task-list text for a reading day, e.g. "📖 Book reading (30m)". Off-day labels are kept for history. */
+/**
+ * Task-list text for a reading day. From 9 Dec 2026 (weekly Saturday schedule) it is a plain
+ * tick, "📖 Book reading", with no minute target. Earlier reading/off-day labels with minutes
+ * are kept for history.
+ */
 export function bookSpeakingTaskText(dateKey: string) {
   if (bookSpeakingMode(dateKey) === 'combined') return LEGACY_BOOK_LABEL;
+  if (isBookReadingWeeklyEra(dateKey)) return `${bookSpeakingEmoji(dateKey)} ${bookSpeakingLabel(dateKey)}`;
   return `${bookSpeakingEmoji(dateKey)} ${bookSpeakingLabel(dateKey)} (${bookSpeakingTargetMinutes(dateKey)}m)`;
 }
 
@@ -55,7 +62,7 @@ export function isBookSpeakingText(text: string) {
 
 /** Every stored task text the BOOK priority can have, for exact-match database queries. */
 export function bookSpeakingTaskTextVariants() {
-  const texts = new Set<string>([LEGACY_BOOK_LABEL, BOOK_SPEAKING_GENERIC_LABEL, 'Book reading', 'Speaking practice']);
+  const texts = new Set<string>([LEGACY_BOOK_LABEL, BOOK_SPEAKING_GENERIC_LABEL, 'Book reading', 'Speaking practice', '📖 Book reading']);
   // A Mon..Sun week starting at the anchor covers reading and leftover off-day labels on weekdays and weekends.
   for (let offset = 0; offset < 14; offset += 1) {
     texts.add(bookSpeakingTaskText(new Date(Date.parse(`${BOOK_SPEAKING_START_DATE}T00:00:00Z`) + offset * DAY_MS).toISOString().slice(0, 10)));

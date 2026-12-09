@@ -18,13 +18,13 @@ assert.equal(sessions.reduce((sum, row) => sum + (row.focusMinutes || 0), 0), 30
 assert.equal(JSON.stringify(rows), original);
 for (const period of ['weekly', 'monthly', 'yearly'] as const) {
   const result = buildPeriodTimeTargets(sessions.map((row) => ({ code: 'STUDY2', minutes: row.focusMinutes || 0, createdAt: row.createdAt })), '2026-09-07', period);
-  assert.equal(result.items.find((item) => item.code === 'STUDY2')?.completed, 300);
+  assert.deepEqual(result.items, []); // Chess is no longer a period time target
 }
 const extra = { ...rows[0], id: 'extra', createdAt: '2026-09-07T19:00:00Z', focusMinutes: 45 };
 assert.equal(applyFocusCorrections([...rows, correction, extra], normalize).filter((row) => row.kind === 'focus-session').reduce((sum, row) => sum + (row.focusMinutes || 0), 0), 345);
 assert.equal(applyFocusCorrections([...rows, correction, { ...extra, taskText: 'Gym' }], normalize).filter((row) => row.taskText === 'Gym').length, 1);
 assert.equal(applyFocusCorrections([...rows, { ...correction, note: 'invalid' }], normalize).filter((row) => row.kind === 'focus-session').length, 5);
-console.log('Focus corrections: 300-minute replacement, duplicate IDs, raw preservation, extra sessions, other tasks, and all period totals passed.');
+console.log('Focus corrections: 300-minute replacement, duplicate IDs, raw preservation, extra sessions, other tasks, and no Chess period time targets passed.');
 
 for (const taskText of ['Study', 'Gym', 'Book read', 'Office work']) {
   const normalizeTask = (text: string) => text === taskText ? 'TASK' : null;

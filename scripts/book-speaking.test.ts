@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {
   BOOK_SPEAKING_START_DATE,
+  BOOK_READING_WEEKLY_START_DATE,
   LEGACY_BOOK_LABEL,
   bookSpeakingLabel,
   bookSpeakingMode,
@@ -18,14 +19,16 @@ assert.equal(bookSpeakingMode('2026-10-27'), 'speaking');
 assert.equal(bookSpeakingMode('2026-10-28'), 'book');
 assert.equal(bookSpeakingMode('2026-10-31'), 'speaking');
 assert.equal(bookSpeakingMode('2026-11-01'), 'book'); // month boundary keeps alternating (31-day October)
-assert.equal(bookSpeakingMode('2026-12-31'), 'book');
-assert.equal(bookSpeakingMode('2027-01-01'), 'speaking'); // year boundary
+assert.equal(bookSpeakingMode('2026-12-05'), 'book'); // Saturday in the every-other-day era
+
 assert.equal(isBookReadingDay('2026-10-26'), true);
 assert.equal(isBookReadingDay('2026-10-27'), false);
 assert.equal(isBookReadingDay('2026-11-23'), true); // Monday 23 Nov 2026 is a reading day
 assert.equal(isBookReadingDay('2026-11-24'), false);
 assert.equal(isBookReadingDay('2026-10-25'), true); // history before the change stays daily
-for (let i = 0; i < 400; i += 1) {
+// Only the every-other-day era (26 Oct .. 8 Dec 2026) must alternate.
+const daysBeforeWeekly = Math.round((Date.parse('2026-12-08T00:00:00Z') - Date.parse('2026-10-26T00:00:00Z')) / 86400000);
+for (let i = 0; i < daysBeforeWeekly; i += 1) {
   const date = new Date(Date.UTC(2026, 9, 26 + i)).toISOString().slice(0, 10);
   const next = new Date(Date.UTC(2026, 9, 27 + i)).toISOString().slice(0, 10);
   assert.notEqual(bookSpeakingMode(date), bookSpeakingMode(next), `${date} and ${next} must differ`);
@@ -66,3 +69,16 @@ for (const text of [LEGACY_BOOK_LABEL, '📖 Book reading (30m)', '📖 Book rea
 for (const text of variants) assert.equal(isBookSpeakingText(text), true, text);
 
 console.log('Book / speaking alternation tests passed.');
+
+// From 9 Dec 2026, Book reading is weekly on Saturdays only (not Sunday, where Communication practice is).
+assert.equal(BOOK_READING_WEEKLY_START_DATE, '2026-12-09');
+assert.equal(isBookReadingDay('2026-12-09'), false); // Wednesday, was an every-other-day reading day
+assert.equal(isBookReadingDay('2026-12-11'), false); // Friday
+assert.equal(isBookReadingDay('2026-12-12'), true); // first weekly Saturday
+assert.equal(isBookReadingDay('2026-12-13'), false); // Sunday
+assert.equal(isBookReadingDay('2026-12-19'), true);
+assert.equal(isBookReadingDay('2027-01-02'), true);
+assert.equal(bookSpeakingTaskText('2026-12-12'), '📖 Book reading'); // plain tick, no minute target
+assert.equal(bookSpeakingLabel('2026-12-10'), 'Book reading');
+assert.ok(bookSpeakingTaskTextVariants().includes('📖 Book reading'));
+console.log('Book reading weekly Saturday tests passed.');

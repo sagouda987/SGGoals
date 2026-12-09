@@ -49,7 +49,7 @@ import {
   type ExpenseBudget
 } from '@/lib/goals/expense-budget';
 import { buildRecentSummary, formatIstTime, formatTrackedMinutes, type RecentWindowMode } from '@/lib/goals/recent-activity';
-import { BOOK_SPEAKING_GENERIC_LABEL, LEGACY_BOOK_LABEL, bookSpeakingLabel, bookSpeakingTaskText, isBookReadingDay, isBookSpeakingText } from '@/lib/goals/book-speaking';
+import { BOOK_SPEAKING_GENERIC_LABEL, LEGACY_BOOK_LABEL, bookSpeakingLabel, bookSpeakingTaskText, isBookReadingDay, isBookReadingWeeklyEra, isBookSpeakingText } from '@/lib/goals/book-speaking';
 import { COMMUNICATION_PRACTICE_LABEL, isCommunicationPracticeDay, isCommunicationPracticeText } from '@/lib/goals/communication-schedule';
 import { OFFICE_SUBTASK_EMPTY_PROMPT, OFFICE_SUBTASK_PLACEHOLDER, carryUnfinishedOfficeSubtasks, isOfficeWorkText, officeWorkSubtasksComplete, unfinishedOfficeSubtasksFrom, withOfficeWorkDayState } from '@/lib/goals/office-subtasks';
 import type { NextActionRecommendation } from '@/lib/ai/schema';
@@ -402,6 +402,8 @@ const habitDefaultWeights: Partial<Record<StrikeCode, number>> = {
   COMMUNICATIONPRACTICE: 1
 };
 const DAILY_PRIORITY_STRIKE_KEYS = ['OFFICEWORK2', 'STUDY2', 'BOOK', 'GYM'] as const;
+// Chess and Book reading no longer track time; they are left out of focus-time cards and totals.
+const UNTIMED_FOCUS_CODES: readonly string[] = ['STUDY2', 'BOOK'];
 const DAILY_PRIORITY_FOCUS_COLORS: Record<(typeof DAILY_PRIORITY_STRIKE_KEYS)[number], string> = {
   OFFICEWORK2: '#4f8ef7',
   STUDY2: '#ff6b6b',
@@ -447,7 +449,7 @@ const starterStore: GoalsStore = {
     makeTask('Pray', 'Morning ritual', 'health', 'morning'),
     makeTask('Gym workout', '45 min', 'health', 'morning'),
     makeTask('Office work - zero escalation', 'Focus block', 'career', 'afternoon', true),
-    makeTask('Chess', '1 hour Chess.com puzzles, 1 hour Lichess puzzles, Opening study, Endgame study', 'career', 'evening', true),
+    makeTask('Chess', '1 hour Chess.com puzzles, 1 hour Lichess puzzles, Opening study, Endgame study, Read chess books', 'career', 'evening', true),
     makeTask('Book read + communication practice', '30 min weekdays, 45 weekends', 'communication', 'evening')
   ],
   weekly: [
@@ -1415,9 +1417,20 @@ function ensureHabitTemplates(store: GoalsStore, activities: GoalActivity[] = []
   const chessAdjusted = officeAdjusted.map((task) => withChessDayState(task, todayKey, nowIso, cryptoSafeId));
   const dayStateChanged = chessAdjusted.some((task, index) => task !== sortedToday[index]);
   if (dayStateChanged) changed = true;
+  // Stored Chess tasks planned for tomorrow or other scopes also get the fixed five subtasks.
+  const plannedScopes = {} as Partial<GoalsStore>;
+  for (const plannedScope of ['weekly', 'weekend', 'monthly', 'yearly', 'tomorrow'] as Scope[]) {
+    const tasks = store[plannedScope];
+    const adjusted = tasks.map((task) => withChessDayState(task, todayKey, nowIso, cryptoSafeId, { resetDaily: false }));
+    if (adjusted.some((task, index) => task !== tasks[index])) {
+      changed = true;
+      plannedScopes[plannedScope] = adjusted;
+    }
+  }
   if (!changed) return store;
   return {
     ...store,
+    ...plannedScopes,
     today: chessAdjusted
   };
 }
@@ -2766,6 +2779,7 @@ export function SgGoalsApp() {
   function renderPeriodTimeTargets(period: 'weekly' | 'monthly' | 'yearly') {
     const progress = periodTimeTargets[period];
     return (
+      progress.items.length ? (
       <section className="mx-auto max-w-4xl px-5 pb-4">
         <h2 className="text-sm font-bold capitalize text-[#e8e8f5]">{period} time targets</h2>
         <p className="mt-1 text-xs text-[#8b8bb3]">{progress.start} to {progress.end} · 3 AM IST</p>
@@ -2785,6 +2799,7 @@ export function SgGoalsApp() {
           ))}
         </div>
       </section>
+      ) : null
     );
   }
 
@@ -2911,7 +2926,7 @@ export function SgGoalsApp() {
       liveElapsedMs
     };
   });
-  const activeMustTaskFocus = dailyPriorityFocus.filter((item) => item.isActive);
+  const activeMustTaskFocus = dailyPriorityFocus.filter((item) => item.isActive && !UNTIMED_FOCUS_CODES.includes(item.code));
   const mustTaskCombinedLiveMs = activeMustTaskFocus.reduce((total, item) => total + item.liveElapsedMs, 0);
   const mustTaskRealLiveMs = activeMustTaskFocus.length
     ? Math.max(0, timerNow - Math.min(...activeMustTaskFocus.map((item) => new Date(mustTaskStopwatches[item.code]?.startedAt || '').getTime())))
@@ -3631,7 +3646,12 @@ export function SgGoalsApp() {
       return;
     }
     if (isChessHabitText(currentTask.text) && !chessSubtasksComplete(currentTask.subtasks)) {
-      window.alert('Tick all four Chess subtasks first: 1 hour Chess.com puzzles, 1 hour Lichess puzzles, Opening study, and Endgame study.');
+      window.alert('Tick all five Chess subtasks first: 1 hour Chess.com puzzles, 1 hour Lichess puzzles, Opening study, Endgame study, and Read chess books.');
+      return;
+    }
+    if (isBookSpeakingText(currentTask.text) && isBookReadingWeeklyEra(currentDateKey)) {
+      // Book reading is a plain weekly tick: no start/end time prompt and no invested minutes.
+      completePlainTask(currentTask, scope);
       return;
     }
     const measuredCode = dailyPriorityStrikeCode(normalizeStrikeCode(currentTask.text));
@@ -3662,6 +3682,28 @@ export function SgGoalsApp() {
     updateTimingPreview(guessedValue, nowValue);
   }
 
+  function completePlainTask(task: GoalTask, taskScope: Scope) {
+    if (task.done) return;
+    const now = new Date().toISOString();
+    persist((current) => ({
+      ...current,
+      [taskScope]: current[taskScope].map((t) =>
+        t.id === task.id ? { ...t, done: true, startedAt: undefined, completedAt: now, investedMinutes: undefined, updatedAt: now } : t
+      )
+    }));
+    appendActivity({
+      id: activityId(),
+      scope: taskScope,
+      priority: task.priority,
+      taskText: task.text,
+      kind: 'completion',
+      note: splitTaskNote(task.note).note,
+      points: taskWeight(task),
+      completedAt: now,
+      createdAt: now
+    });
+  }
+
   function completeMeasuredTask(task: GoalTask, code: 'GYM' | 'STUDY2') {
     let metrics: { steps?: number; puzzles?: number } = {};
     try { metrics = JSON.parse(window.localStorage.getItem(`sg-daily-metrics:${focusTargetDateKey}`) || '{}'); } catch {}
@@ -3669,7 +3711,7 @@ export function SgGoalsApp() {
       window.alert('Reach 10,000 steps first.'); return;
     }
     if (code === 'STUDY2' && !chessSubtasksComplete(task.subtasks)) {
-      window.alert('Tick all four Chess subtasks first: 1 hour Chess.com puzzles, 1 hour Lichess puzzles, Opening study, and Endgame study.'); return;
+      window.alert('Tick all five Chess subtasks first: 1 hour Chess.com puzzles, 1 hour Lichess puzzles, Opening study, Endgame study, and Read chess books.'); return;
     }
     if (task.done) return;
     const now = new Date().toISOString();
@@ -3686,7 +3728,7 @@ export function SgGoalsApp() {
       return;
     }
     if (isChessHabitText(task.text) && !chessSubtasksComplete(task.subtasks)) {
-      window.alert('Tick all four Chess subtasks first: 1 hour Chess.com puzzles, 1 hour Lichess puzzles, Opening study, and Endgame study.');
+      window.alert('Tick all five Chess subtasks first: 1 hour Chess.com puzzles, 1 hour Lichess puzzles, Opening study, Endgame study, and Read chess books.');
       return;
     }
     const now = new Date();
@@ -3887,6 +3929,21 @@ export function SgGoalsApp() {
   }
 
   function syncOfficeWorkAfterSubtasks(previous: GoalTask, updated: GoalTask) {
+    // Chess is complete once all five subtasks are ticked; no hours are counted.
+    if (isChessHabitText(updated.text)) {
+      const complete = chessSubtasksComplete(updated.subtasks);
+      const now = new Date().toISOString();
+      if (complete && !previous.done) {
+        return { task: { ...updated, done: true, completedAt: now, updatedAt: now }, flip: 'completion' as const };
+      }
+      if (!complete && previous.done && chessSubtasksComplete(previous.subtasks)) {
+        return {
+          task: { ...updated, done: false, startedAt: undefined, completedAt: undefined, investedMinutes: undefined, updatedAt: now },
+          flip: 'undo' as const
+        };
+      }
+      return { task: updated, flip: null as 'completion' | 'undo' | null };
+    }
     if (!isOfficeWorkText(updated.text)) return { task: updated, flip: null as 'completion' | 'undo' | null };
     const complete = officeWorkSubtasksComplete(updated.subtasks);
     const now = new Date().toISOString();
@@ -4061,7 +4118,7 @@ export function SgGoalsApp() {
       `Best streak: ${streaks.best} day(s)`,
       `Day counter: ${dayCounter}`,
       `Weekly plan: Main=${weeklyPlan.mainGoal || 'Not set'}; Study=${weeklyPlan.studyPlan || 'Not set'}; Work=${weeklyPlan.workPlan || 'Not set'}; Health=${weeklyPlan.healthPlan || 'Not set'}; Notes=${weeklyPlan.notes || 'None'}`,
-      `Strike counts: O=${strikeCounts.o}, L=${strikeCounts.l}, M=${strikeCounts.m}, Meditation=${strikeCounts.meditation}, Language learn=${strikeCounts.language}, Gym=${strikeCounts.gym}, Book reading (every other day${isBookReadingDay(currentDateKey) ? '; scheduled today' : '; off today'})=${strikeCounts.book}, Communication practice (weekly on Sunday${isCommunicationPracticeDay(currentDateKey) ? '; scheduled today' : '; off today'})=${strikeCounts.communicationPractice}, Chess=${strikeCounts.study2}, Office work=${strikeCounts.officeWork2}, Wake up before 8=${strikeCounts.sleep}, No Social Media=${strikeCounts.noSocial}, Manifestation=${strikeCounts.manifest}`,
+      `Strike counts: O=${strikeCounts.o}, L=${strikeCounts.l}, M=${strikeCounts.m}, Meditation=${strikeCounts.meditation}, Language learn=${strikeCounts.language}, Gym=${strikeCounts.gym}, Book reading (once a week on Saturday${isBookReadingDay(currentDateKey) ? '; scheduled today' : '; off today'})=${strikeCounts.book}, Communication practice (weekly on Sunday${isCommunicationPracticeDay(currentDateKey) ? '; scheduled today' : '; off today'})=${strikeCounts.communicationPractice}, Chess=${strikeCounts.study2}, Office work=${strikeCounts.officeWork2}, Wake up before 8=${strikeCounts.sleep}, No Social Media=${strikeCounts.noSocial}, Manifestation=${strikeCounts.manifest}`,
       `Next target (${formatMinutes(targetDurationMinutes)} timer): ${
         targetTasks.length
           ? targetTasks.map((task) => `${task.text}${targetTaskMinutes[task.id] ? ` (${targetTaskMinutes[task.id]}m)` : ''}`).join(', ')
@@ -4541,7 +4598,7 @@ export function SgGoalsApp() {
             Real focus {formatMinutes(todayFocus.focusMinutes) || '0m'}
           </span>
           <span className="rounded-full border border-[#ffd16640] bg-[#ffd16612] px-2 py-1 text-[#ffd166]">
-            Combined tasks {formatMinutes(dailyPriorityFocus.reduce((total, item) => total + item.minutes, 0)) || '0m'}
+            Combined tasks {formatMinutes(dailyPriorityFocus.filter((item) => !UNTIMED_FOCUS_CODES.includes(item.code)).reduce((total, item) => total + item.minutes, 0)) || '0m'}
           </span>
           {activeMustTaskFocus.length ? (
             <span className="rounded-full border border-[#00d97e40] bg-[#00d97e12] px-2 py-1 text-[#00d97e]">
@@ -4549,6 +4606,7 @@ export function SgGoalsApp() {
             </span>
           ) : null}
         </div>
+        {MUST_FOCUS_TARGET_CODES.length ? (
         <div className="mt-4 border-y border-[#24243e] py-4" aria-label="Daily must-task target streak">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-center gap-3">
@@ -4599,8 +4657,9 @@ export function SgGoalsApp() {
             <span>Since Sep 4, 2026</span>
           </div>
         </div>
+        ) : null}
         <div className="mt-3 grid gap-2 sm:grid-cols-2">
-          {dailyPriorityFocus.filter((item) => item.code !== 'BOOK' || isBookReadingDay(currentDateKey)).map((item) => {
+          {dailyPriorityFocus.filter((item) => !UNTIMED_FOCUS_CODES.includes(item.code)).map((item) => {
             if (item.code === 'GYM') return <DailySteps key={item.code} dateKey={focusTargetDateKey} done={Boolean(item.task?.done)} onComplete={() => { if (item.task) completeMeasuredTask(item.task, 'GYM'); }} />;
             const sharePct = todayFocus.focusMinutes ? Math.min(100, Math.round((item.minutes / todayFocus.focusMinutes) * 100)) : 0;
             const targetCode = (MUST_FOCUS_TARGET_CODES as readonly string[]).includes(item.code) ? item.code as MustFocusTargetCode : null;
@@ -4773,9 +4832,9 @@ export function SgGoalsApp() {
     const focusLine = chartDays.map((day, index) => `${lineX(index)},${lineY(day.focusMinutes, maxFocusMinutes)}`).join(' ');
     const maxMustTaskFocusMinutes = Math.max(
       1,
-      ...chartDays.flatMap((day) => DAILY_PRIORITY_STRIKE_KEYS.map((code) => day.mustTaskFocusMinutes[code]))
+      ...chartDays.flatMap((day) => DAILY_PRIORITY_STRIKE_KEYS.filter((code) => !UNTIMED_FOCUS_CODES.includes(code)).map((code) => day.mustTaskFocusMinutes[code]))
     );
-    const mustTaskFocusLines = DAILY_PRIORITY_STRIKE_KEYS.map((code) => ({
+    const mustTaskFocusLines = DAILY_PRIORITY_STRIKE_KEYS.filter((code) => !UNTIMED_FOCUS_CODES.includes(code)).map((code) => ({
       code,
       label: habitLabels[code] || code,
       color: DAILY_PRIORITY_FOCUS_COLORS[code],
@@ -4802,7 +4861,7 @@ export function SgGoalsApp() {
                   <span className="flex items-center gap-1.5 text-[#00d97e]"><span className="h-2 w-2 rounded-sm bg-[#00d97e]" />Completed</span>
                   <span className="flex items-center gap-1.5 text-[#ff6b6b]"><span className="h-2 w-2 rounded-sm bg-[#ff6b6b]" />Failed</span>
                   <span className="flex items-center gap-1.5 text-[#4f8ef7]"><span className="h-2 w-2 rounded-sm bg-[#4f8ef7]" />Focus</span>
-                  <span className="flex items-center gap-1.5 text-[#c084fc]"><span className="h-2 w-2 rounded-sm bg-[#c084fc]" />Target %</span>
+                  {MUST_FOCUS_TARGET_CODES.length ? <span className="flex items-center gap-1.5 text-[#c084fc]"><span className="h-2 w-2 rounded-sm bg-[#c084fc]" />Target %</span> : null}
                 </div>
               </div>
               <div className="text-right text-[10px] leading-5 text-[#52527a]">
@@ -4829,7 +4888,7 @@ export function SgGoalsApp() {
                         <span className="w-2 rounded-t-sm bg-[#00d97e]" style={{ height: `${completedHeight}px` }} />
                         <span className="w-2 rounded-t-sm bg-[#ff6b6b]" style={{ height: `${failedHeight}px` }} />
                         <span className="w-2 rounded-t-sm bg-[#4f8ef7]" style={{ height: `${focusHeight}px` }} />
-                        <span className="w-2 rounded-t-sm bg-[#c084fc]" style={{ height: `${targetHeight}px` }} />
+                        {MUST_FOCUS_TARGET_CODES.length ? <span className="w-2 rounded-t-sm bg-[#c084fc]" style={{ height: `${targetHeight}px` }} /> : null}
                       </div>
                       <span className="mt-1 h-4 text-[9px] text-[#52527a]">{dayNumber}</span>
                     </div>
@@ -4901,7 +4960,7 @@ export function SgGoalsApp() {
                 </div>
                 <div className="mt-2 w-full max-w-full overflow-x-auto">
                   <svg viewBox="0 0 740 150" className="h-40 w-[620px] max-w-none" role="img" aria-label="Must-task completed focus time line graph by day">
-                    <title>Office work, chess, book and communication, and historical gym focus time by day</title>
+                    <title>Office work and historical gym focus time by day</title>
                     {[20, 69, 118].map((y) => (
                       <line key={`must-focus-grid-${y}`} x1="36" x2="704" y1={y} y2={y} stroke="#24243e" strokeWidth="1" />
                     ))}
@@ -4942,7 +5001,7 @@ export function SgGoalsApp() {
                     <div className="bg-[#00d97e]" style={{ width: `${completedPct}%` }} />
                     <div className="bg-[#ff6b6b]" style={{ width: `${total ? 100 - completedPct : 0}%` }} />
                   </div>
-                  {day.targetProgress.tracked ? (
+                  {day.targetProgress.tracked && MUST_FOCUS_TARGET_CODES.length ? (
                     <div className="mt-2 border-l-2 border-[#c084fc] pl-2.5">
                       <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] font-bold">
                         <span className="text-[#c084fc]">Must-target progress {day.targetProgress.percent}%</span>
@@ -4954,7 +5013,7 @@ export function SgGoalsApp() {
                     </div>
                   ) : null}
                   <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 rounded-lg border border-[#1a1a30] bg-[#0f0f1d] px-2.5 py-2 text-[10px] font-bold">
-                    {DAILY_PRIORITY_STRIKE_KEYS.map((code) => (
+                    {DAILY_PRIORITY_STRIKE_KEYS.filter((code) => !UNTIMED_FOCUS_CODES.includes(code)).map((code) => (
                       <span key={`${day.dateKey}-${code}-focus`} style={{ color: DAILY_PRIORITY_FOCUS_COLORS[code] }}>
                         {habitLabelForDay(code, day.dateKey)} {formatMinutes(day.mustTaskFocusMinutes[code]) || '0m'}{(MUST_FOCUS_TARGET_CODES as readonly string[]).includes(code) && day.targetProgress.tracked ? ` / ${formatMinutes(day.targetProgress.targets[code as MustFocusTargetCode])}` : ''}
                       </span>
@@ -5074,7 +5133,7 @@ export function SgGoalsApp() {
             {[
               { key: 'OFFICEWORK2' as const, label: 'Office work count', rule: 'Daily priority - Office work complete', color: '#22c55e', todayDone: strikeCounts.today.officeWork2, value: strikeCounts.officeWork2 },
               { key: 'STUDY2' as const, label: 'Chess count', rule: 'Daily priority - Chess complete', color: '#ff6b6b', todayDone: strikeCounts.today.study2, value: strikeCounts.study2 },
-              { key: 'BOOK' as const, label: 'Book reading count', rule: isBookReadingDay(currentDateKey) ? 'Every other day - Book reading complete' : 'Every other day - Book reading is off today', color: '#ffd166', todayDone: strikeCounts.today.book, value: strikeCounts.book },
+              { key: 'BOOK' as const, label: 'Book reading count', rule: isBookReadingDay(currentDateKey) ? 'Once a week (Saturday) - Book reading complete' : 'Once a week (Saturday) - Book reading is off today', color: '#ffd166', todayDone: strikeCounts.today.book, value: strikeCounts.book },
               { key: 'GYM' as const, label: 'Gym count', rule: 'Daily priority - Gym complete', color: '#00d97e', todayDone: strikeCounts.today.gym, value: strikeCounts.gym },
               { key: 'O' as const, label: 'O count', rule: 'O complete', color: '#4f8ef7', todayDone: strikeCounts.today.o, value: strikeCounts.o },
               { key: 'L' as const, label: 'L count', rule: 'L1 + L2 + L3', color: '#c084fc', todayDone: strikeCounts.today.l, value: strikeCounts.l },
@@ -6631,7 +6690,7 @@ export function SgGoalsApp() {
               {isOfficeWorkText(draft.text) ? (
                 <p className="rounded-lg border border-[#4f8ef740] bg-[#4f8ef715] px-3 py-2 text-xs text-[#8b8bb3]">Office work always has a daily subtask list.</p>
               ) : isChessHabitText(draft.text) ? (
-                <p className="rounded-lg border border-[#4f8ef740] bg-[#4f8ef715] px-3 py-2 text-xs text-[#8b8bb3]">Chess always has four daily subtasks: 1 hour Chess.com puzzles, 1 hour Lichess puzzles, Opening study, and Endgame study.</p>
+                <p className="rounded-lg border border-[#4f8ef740] bg-[#4f8ef715] px-3 py-2 text-xs text-[#8b8bb3]">Chess always has five daily subtasks: 1 hour Chess.com puzzles, 1 hour Lichess puzzles, Opening study, Endgame study, and Read chess books. Tick all five to complete Chess.</p>
               ) : (
               <div className="grid grid-cols-2 gap-2">
                 {[
