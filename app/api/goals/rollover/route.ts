@@ -6,7 +6,8 @@ import { buildMustFocusDayProgress, istFocusDateKey, MUST_FOCUS_TARGET_CODES } f
 import { generateAndStoreDailyReview } from '@/lib/ai/daily-review-store';
 import { purgeClosedExpenseMonthsInDb } from '@/lib/goals/expense-purge-prisma';
 import { BOOK_SPEAKING_GENERIC_LABEL, bookSpeakingLabel, bookSpeakingTaskTextVariants, isBookReadingDay, isBookSpeakingText } from '@/lib/goals/book-speaking';
-import { COMMUNICATION_PRACTICE_LABEL, isCommunicationPracticeDay } from '@/lib/goals/communication-schedule';
+import { COMMUNICATION_PRACTICE_LABEL, communicationWeekStart, isCommunicationPracticeDay } from '@/lib/goals/communication-schedule';
+
 import { mappedDuplicateHabitCode } from '@/lib/goals/habit-dedupe';
 
 const ownerKey = 'default';
@@ -669,13 +670,34 @@ async function recordHabitMisses() {
   );
   const plannedCodes = new Set<string>();
 
+  let communicationDoneInMissedWeek = false;
+  if (isCommunicationPracticeDay(missedDateKey)) {
+    const weekStart = communicationWeekStart(missedDateKey);
+    const weekActivities = weekStart === missedDateKey ? dayActivities : await prisma.goalActivity.findMany({
+      where: {
+        ownerKey,
+        scope: 'today',
+        createdAt: { gte: istDateKeyToUtcDate(weekStart, 3, 0), lt: nextDateStart }
+      },
+      select: { taskText: true, kind: true },
+      orderBy: { createdAt: 'asc' }
+    });
+    for (const activity of weekActivities) {
+      if (normalizeHabitCode(activity.taskText) !== 'COMMUNICATIONPRACTICE') continue;
+      if (activity.kind === 'completion') communicationDoneInMissedWeek = true;
+      if (activity.kind === 'undo') communicationDoneInMissedWeek = false;
+    }
+  }
+
   const rows = habitTasks
     .filter((task) => !task.done)
     .flatMap((task) => {
       const code = normalizeHabitCode(task.text);
       if (!code || !ACTIVE_HABIT_CODES.has(code) || plannedCodes.has(code) || handledHabitCodes.has(code)) return [];
       if (code === 'BOOK' && !isBookReadingDay(missedDateKey)) return [];
-      if (code === 'COMMUNICATIONPRACTICE' && !isCommunicationPracticeDay(missedDateKey)) return [];
+      // Communication practice is once per Monday-Sunday week and can be done on any day: it is
+      // missed only when the week ends (Sunday) without a completion anywhere in that week.
+      if (code === 'COMMUNICATIONPRACTICE' && (!isCommunicationPracticeDay(missedDateKey) || communicationDoneInMissedWeek)) return [];
       const id = `habit-miss-${missedDateKey}-${code}`;
       const taskText = code === 'BOOK' ? bookSpeakingLabel(missedDateKey) : habitLabels[code] || task.text;
       const points = taskWeightFromNote(task.note, habitDefaultWeights[code] ?? 1);

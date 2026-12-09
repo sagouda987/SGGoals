@@ -50,14 +50,14 @@ import {
 } from '@/lib/goals/expense-budget';
 import { buildRecentSummary, formatIstTime, formatTrackedMinutes, type RecentWindowMode } from '@/lib/goals/recent-activity';
 import { BOOK_SPEAKING_GENERIC_LABEL, LEGACY_BOOK_LABEL, bookSpeakingLabel, bookSpeakingTaskText, isBookReadingDay, isBookReadingWeeklyEra, isBookSpeakingText } from '@/lib/goals/book-speaking';
-import { COMMUNICATION_PRACTICE_LABEL, isCommunicationPracticeDay, isCommunicationPracticeText } from '@/lib/goals/communication-schedule';
+import { COMMUNICATION_PRACTICE_LABEL, COMMUNICATION_PRACTICE_START_DATE, communicationWeekStart, communicationWeekStatus, isCommunicationPracticeActive, isCommunicationPracticeText, type CommunicationEvent } from '@/lib/goals/communication-schedule';
 import { buildMainTargetPeriodSummary, buildMainTargetProgress, type MainTargetCompletionCode } from '@/lib/goals/main-target-completion';
 import { OFFICE_SUBTASK_EMPTY_PROMPT, OFFICE_SUBTASK_PLACEHOLDER, carryUnfinishedOfficeSubtasks, isOfficeWorkText, officeWorkSubtasksComplete, unfinishedOfficeSubtasksFrom, withOfficeWorkDayState } from '@/lib/goals/office-subtasks';
 import type { NextActionRecommendation } from '@/lib/ai/schema';
 import type { StoredDailyReview } from '@/lib/ai/daily-review-schema';
 import { calculateBedtimeRemaining, calculateWakeTimer, formatWakeCountdown, istCalendarDateKey, istTimeInput, type WakeLog } from '@/lib/wake-timer';
 import { AlertTriangle, ArrowDown, ArrowUp, BarChart3, CalendarDays, Check, Clock, Copy, Download, Edit3, Flame, Pause, Play, RotateCcw, Save, Sparkles, Star, Trash2, TrendingUp, Upload } from 'lucide-react';
-import { buildMustFocusDayProgress, buildMustFocusTargetProgress, istFocusDateKey, MUST_FOCUS_TARGET_CODES, MUST_FOCUS_WEEKDAY_MINUTES, MUST_FOCUS_WEEKEND_MINUTES, type MustFocusTargetCode } from '@/lib/must-focus-targets';
+import { buildMustFocusDayProgress, buildMustFocusTargetProgress, istFocusDateKey, shiftReportingDateKey, MUST_FOCUS_TARGET_CODES, MUST_FOCUS_WEEKDAY_MINUTES, MUST_FOCUS_WEEKEND_MINUTES, type MustFocusTargetCode } from '@/lib/must-focus-targets';
 
 type Scope = 'today' | 'weekly' | 'weekend' | 'monthly' | 'yearly' | 'tomorrow';
 type Priority = 'health' | 'career' | 'communication' | 'looks' | 'other';
@@ -273,13 +273,14 @@ const HABIT_TASKS = [
   'L3',
   'M',
 ];
-function habitTasksFor(dateKey: string) {
+/** Habit list for a day. hideCommunication drops Communication practice (its week was already completed on an earlier day). */
+function habitTasksFor(dateKey: string, hideCommunication = false) {
   return HABIT_TASKS.flatMap((text) => {
     if (text === LEGACY_BOOK_LABEL) {
       if (!isBookReadingDay(dateKey)) return [];
       return [bookSpeakingTaskText(dateKey)];
     }
-    if (text === COMMUNICATION_PRACTICE_LABEL && !isCommunicationPracticeDay(dateKey)) return [];
+    if (text === COMMUNICATION_PRACTICE_LABEL && (!isCommunicationPracticeActive(dateKey) || hideCommunication)) return [];
     return [text];
   });
 }
@@ -1322,7 +1323,12 @@ function mergeCloudActivities(cloud: GoalActivity[], local: GoalActivity[]) {
 
 function ensureHabitTemplates(store: GoalsStore, activities: GoalActivity[] = [], todayKey = toIstDateKey()): GoalsStore {
   store = dedupeHabitStore(rewriteDroppedStudyTasks(store));
-  const dayHabitTasks = habitTasksFor(todayKey);
+  // Communication practice: daily until done for the Monday-Sunday week, then hidden until next Monday.
+  const communicationStatus = communicationWeekStatus(
+    activities.filter((activity) => activity.scope === 'today'),
+    todayKey
+  );
+  const dayHabitTasks = habitTasksFor(todayKey, communicationStatus.doneEarlierThisWeek);
   const canonicalHabitText = new Map(dayHabitTasks.map((text) => [normalizeStrikeCode(text), text]));
   const failedHabitCodesToday = new Set(
     activities
@@ -1342,7 +1348,10 @@ function ensureHabitTemplates(store: GoalsStore, activities: GoalActivity[] = []
       changed = true;
       return;
     }
-    if (isCommunicationPracticeText(task.text) && !isCommunicationPracticeDay(todayKey)) {
+    if (
+      isCommunicationPracticeText(task.text) &&
+      (!isCommunicationPracticeActive(todayKey) || (communicationStatus.doneEarlierThisWeek && !(task.done && task.completedAt && dateKeyFromValue(task.completedAt) >= todayKey)))
+    ) {
       changed = true;
       return;
     }
@@ -1587,21 +1596,34 @@ function buildStrikeCounts(activities: GoalActivity[], todayTasks: GoalTask[], t
     if (family === 'COMMUNICATIONPRACTICE') return day.communicationPractice;
     return day.saltGargle;
   };
+  // Communication practice: once per Monday-Sunday week, done on any day of the week.
+  const communicationDoneWeeks = new Set(
+    dayResults.filter((day) => day.communicationPractice && isCommunicationPracticeActive(day.day)).map((day) => communicationWeekStart(day.day))
+  );
+  const buildCommunicationWeekStreak = () => {
+    let week = communicationWeekStart(todayKey);
+    // An unfinished current week does not break the streak earned in earlier weeks.
+    if (!communicationDoneWeeks.has(week)) week = shiftReportingDateKey(week, -7);
+    let streak = 0;
+    while (shiftReportingDateKey(week, 6) >= counterCycleStart && shiftReportingDateKey(week, 6) >= COMMUNICATION_PRACTICE_START_DATE) {
+      if (!communicationDoneWeeks.has(week)) break;
+      streak += 1;
+      week = shiftReportingDateKey(week, -7);
+    }
+    return streak;
+  };
   const buildFamilyStreak = (family: StrikeFamily) => {
+    if (family === 'COMMUNICATIONPRACTICE') return buildCommunicationWeekStreak();
     const cursor = new Date(`${todayKey}T00:00:00`);
     const cycleStart = new Date(`${counterCycleStart}T00:00:00`);
     const todayResult = dayResultMap.get(todayKey) || emptyDay;
-    if (!dayCompleteForFamily(todayResult, family) && !(family === 'BOOK' && !isBookReadingDay(todayKey)) && !(family === 'COMMUNICATIONPRACTICE' && !isCommunicationPracticeDay(todayKey))) {
+    if (!dayCompleteForFamily(todayResult, family) && !(family === 'BOOK' && !isBookReadingDay(todayKey))) {
       cursor.setDate(cursor.getDate() - 1);
     }
     let streak = 0;
     while (cursor >= cycleStart) {
       const key = toISODate(cursor);
       if (family === 'BOOK' && !isBookReadingDay(key)) {
-        cursor.setDate(cursor.getDate() - 1);
-        continue;
-      }
-      if (family === 'COMMUNICATIONPRACTICE' && !isCommunicationPracticeDay(key)) {
         cursor.setDate(cursor.getDate() - 1);
         continue;
       }
@@ -1637,7 +1659,7 @@ function buildStrikeCounts(activities: GoalActivity[], todayTasks: GoalTask[], t
     saltGargle: dayResults.filter((day) => day.saltGargle).length,
     nightBrush: dayResults.filter((day) => day.nightBrush).length,
     financialCalculation: dayResults.filter((day) => day.financialCalculation).length,
-    communicationPractice: dayResults.filter((day) => day.communicationPractice).length,
+    communicationPractice: communicationDoneWeeks.size,
     streaks: {
       O: buildFamilyStreak('O'),
       L: buildFamilyStreak('L'),
@@ -2821,7 +2843,7 @@ export function SgGoalsApp() {
               <div key={item.code} className="min-w-0 rounded-lg border border-[#1a1a30] bg-[#0f0f1d] p-3">
                 <h3 className="text-sm font-bold" style={{ color: item.code === 'STUDY2' ? '#ff6b6b' : '#c084fc' }}>{mainTargetLabel(item.code)}</h3>
                 <dl className="mt-3 space-y-2 text-xs text-[#8b8bb3]">
-                  <div className="flex justify-between gap-2"><dt>{item.code === 'STUDY2' ? 'Scheduled days' : 'Scheduled Sundays'}</dt><dd>{item.scheduled}</dd></div>
+                  <div className="flex justify-between gap-2"><dt>{item.code === 'STUDY2' ? 'Scheduled days' : 'Scheduled weeks (Mon-Sun)'}</dt><dd>{item.scheduled}</dd></div>
                   <div className="flex justify-between gap-2"><dt>Completed</dt><dd className="text-[#00d97e]">{item.completed}</dd></div>
                   <div className="flex justify-between gap-2"><dt>Not done (incl. today if pending)</dt><dd className="font-bold text-[#e8e8f5]">{item.remaining}</dd></div>
                 </dl>
@@ -2930,6 +2952,10 @@ export function SgGoalsApp() {
     })),
     focusTargetDateKey
   ), [activities, focusTargetDateKey]);
+  const communicationEvents = useMemo<CommunicationEvent[]>(() => activities
+    .filter((activity) => activity.scope === 'today' && (activity.kind === 'completion' || activity.kind === 'undo'))
+    .map((activity) => ({ code: normalizeStrikeCode(activity.taskText), kind: activity.kind, createdAt: activity.createdAt })),
+    [activities]);
   const mainTargetEvents = useMemo(() => activities
     .filter((activity) => activity.scope === 'today' && (activity.kind === 'completion' || activity.kind === 'undo'))
     .map((activity) => ({ code: normalizeStrikeCode(activity.taskText) || '', kind: activity.kind, createdAt: activity.createdAt })),
@@ -2953,6 +2979,13 @@ export function SgGoalsApp() {
   }), [mainTargetEvents, currentDateKey, mainTargetTodayDone]);
 
   const mainTargetToday = mainTargetProgress.today;
+  const communicationFocus = useMemo(() => {
+    const liveDoneToday = mainTargetTodayDone.includes('COMMUNICATIONPRACTICE')
+      ? [{ code: 'COMMUNICATIONPRACTICE', kind: 'completion', createdAt: `${focusTargetDateKey}T23:59:59+05:30` }]
+      : [];
+    return communicationWeekStatus([...communicationEvents, ...liveDoneToday], focusTargetDateKey);
+  }, [communicationEvents, focusTargetDateKey, mainTargetTodayDone]);
+
   const dailyPriorityFocus = DAILY_PRIORITY_STRIKE_KEYS.map((code) => {
     const task = store.today.find((item) => dailyPriorityStrikeCode(normalizeStrikeCode(item.text)) === code) || null;
     const minutes = activities.reduce((total, activity) => {
@@ -3710,6 +3743,11 @@ export function SgGoalsApp() {
       completePlainTask(currentTask, scope);
       return;
     }
+    if (isCommunicationPracticeText(currentTask.text)) {
+      // Communication practice is a plain weekly tick (any day of the Monday-Sunday week): no time prompt.
+      completePlainTask(currentTask, scope);
+      return;
+    }
     const measuredCode = dailyPriorityStrikeCode(normalizeStrikeCode(currentTask.text));
     if (scope === 'today' && (measuredCode === 'GYM' || measuredCode === 'STUDY2')) {
       completeMeasuredTask(currentTask, measuredCode);
@@ -3833,7 +3871,7 @@ export function SgGoalsApp() {
           .map((task) => [normalizeStrikeCode(task.text), task])
       );
       const nowIso = new Date().toISOString();
-      const freshHabits = habitTasksFor(currentDateKey).map((text) => {
+      const freshHabits = habitTasksFor(currentDateKey, communicationWeekStatus(activities.filter((activity) => activity.scope === "today"), currentDateKey).doneEarlierThisWeek).map((text) => {
         const existing = existingHabits.get(normalizeStrikeCode(text));
         const allowOffice = isOfficeWorkText(text);
         const allowChess = isChessHabitText(text);
@@ -4211,7 +4249,7 @@ export function SgGoalsApp() {
       `Best streak: ${streaks.best} day(s)`,
       `Day counter: ${dayCounter}`,
       `Weekly plan: Main=${weeklyPlan.mainGoal || 'Not set'}; Study=${weeklyPlan.studyPlan || 'Not set'}; Work=${weeklyPlan.workPlan || 'Not set'}; Health=${weeklyPlan.healthPlan || 'Not set'}; Notes=${weeklyPlan.notes || 'None'}`,
-      `Strike counts: O=${strikeCounts.o}, L=${strikeCounts.l}, M=${strikeCounts.m}, Meditation=${strikeCounts.meditation}, Language learn=${strikeCounts.language}, Gym=${strikeCounts.gym}, Book reading (once a week on Saturday${isBookReadingDay(currentDateKey) ? '; scheduled today' : '; off today'})=${strikeCounts.book}, Communication practice (weekly on Sunday${isCommunicationPracticeDay(currentDateKey) ? '; scheduled today' : '; off today'})=${strikeCounts.communicationPractice}, Chess=${strikeCounts.study2}, Office work=${strikeCounts.officeWork2}, Wake up before 8=${strikeCounts.sleep}, No Social Media=${strikeCounts.noSocial}, Manifestation=${strikeCounts.manifest}`,
+      `Strike counts: O=${strikeCounts.o}, L=${strikeCounts.l}, M=${strikeCounts.m}, Meditation=${strikeCounts.meditation}, Language learn=${strikeCounts.language}, Gym=${strikeCounts.gym}, Book reading (once a week on Saturday${isBookReadingDay(currentDateKey) ? '; scheduled today' : '; off today'})=${strikeCounts.book}, Communication practice (once a week, any day Mon-Sun)${communicationWeekStatus(activities.filter((a) => a.scope === 'today'), currentDateKey).doneThisWeek ? '; done this week' : '; pending this week'})=${strikeCounts.communicationPractice}, Chess=${strikeCounts.study2}, Office work=${strikeCounts.officeWork2}, Wake up before 8=${strikeCounts.sleep}, No Social Media=${strikeCounts.noSocial}, Manifestation=${strikeCounts.manifest}`,
       `Next target (${formatMinutes(targetDurationMinutes)} timer): ${
         targetTasks.length
           ? targetTasks.map((task) => `${task.text}${targetTaskMinutes[task.id] ? ` (${targetTaskMinutes[task.id]}m)` : ''}`).join(', ')
@@ -4873,9 +4911,9 @@ export function SgGoalsApp() {
               </div>
             );
           })()}
-          {isCommunicationPracticeDay(focusTargetDateKey) ? (() => {
+          {communicationFocus.show && !communicationFocus.doneToday ? (() => {
             const task = store.today.find((item) => isCommunicationPracticeText(item.text)) || null;
-            const done = Boolean(task?.done) || mainTargetToday.done.includes('COMMUNICATIONPRACTICE');
+            const done = Boolean(task?.done);
             return (
               <div className="rounded-lg border border-[#24243e] bg-[#13132a] p-3 text-xs text-[#e8e8f5]">
                 <div className="flex items-start justify-between gap-2">
@@ -4884,7 +4922,7 @@ export function SgGoalsApp() {
                     {done ? 'Met ✓' : 'Pending'}
                   </span>
                 </div>
-                <p className="mt-2 text-[10px] text-[#8b8bb3]">Weekly on Sunday · counted by completion, no time tracking</p>
+                <p className="mt-2 text-[10px] text-[#8b8bb3]">Once a week, any day (Mon-Sun) · hides after you complete it until next Monday · no time tracking</p>
                 <button
                   type="button"
                   disabled={!task || done}

@@ -2,9 +2,13 @@
  * Main target streak and period summaries by completion (not time), Dec 2026.
  *
  * Chess counts as met on a day when the Chess habit was completed (all five subtasks ticked).
- * Communication practice counts only on its scheduled Sundays (from 6 Dec 2026).
+ * Communication practice (once a week, any day, weeks Monday-Sunday from 6 Dec 2026) is part of a
+ * day's main targets only on the day it was completed for that week (counts as met) or on the
+ * week's Sunday deadline if the week is still open (counts as not done). On the other days of an
+ * open week, and on days after the week's completion, it is not scheduled, so it neither helps
+ * nor hurts that day.
  */
-import { isCommunicationPracticeDay } from './communication-schedule';
+import { communicationWeekCompletions, communicationWeekStart, isCommunicationMainTargetDay, isCommunicationPracticeActive } from './communication-schedule';
 import { istFocusDateKey, shiftReportingDateKey, MUST_FOCUS_TARGET_START } from '../must-focus-targets';
 
 export const MAIN_TARGET_COMPLETION_CODES = ['STUDY2', 'COMMUNICATIONPRACTICE'] as const;
@@ -16,8 +20,8 @@ export type CompletionEvent = {
   createdAt: string;
 };
 
-export function isMainTargetScheduled(code: MainTargetCompletionCode, dateKey: string) {
-  if (code === 'COMMUNICATIONPRACTICE') return isCommunicationPracticeDay(dateKey);
+export function isMainTargetScheduled(code: MainTargetCompletionCode, dateKey: string, events: CompletionEvent[] = []) {
+  if (code === 'COMMUNICATIONPRACTICE') return isCommunicationMainTargetDay(events, dateKey);
   return true;
 }
 
@@ -49,8 +53,12 @@ export type MainTargetDay = {
   tracked: boolean;
 };
 
-export function buildMainTargetDay(dateKey: string, byDay: Map<string, Set<MainTargetCompletionCode>>): MainTargetDay {
-  const scheduled = MAIN_TARGET_COMPLETION_CODES.filter((code) => isMainTargetScheduled(code, dateKey));
+export function buildMainTargetDay(dateKey: string, byDay: Map<string, Set<MainTargetCompletionCode>>, events: CompletionEvent[] = []): MainTargetDay {
+  const scheduled = MAIN_TARGET_COMPLETION_CODES.filter((code) => isMainTargetScheduled(code, dateKey, events));
+  return buildMainTargetDayFromScheduled(dateKey, scheduled, byDay);
+}
+
+function buildMainTargetDayFromScheduled(dateKey: string, scheduled: MainTargetCompletionCode[], byDay: Map<string, Set<MainTargetCompletionCode>>): MainTargetDay {
   const doneSet = byDay.get(dateKey) || new Set<MainTargetCompletionCode>();
   const done = scheduled.filter((code) => doneSet.has(code));
   const tracked = dateKey >= MUST_FOCUS_TARGET_START;
@@ -65,6 +73,12 @@ export function buildMainTargetDay(dateKey: string, byDay: Map<string, Set<MainT
   };
 }
 
+/** Adds "done today" codes from the live task list as completion events for today. */
+function withTodayDone(events: CompletionEvent[], todayKey: string, todayDone: MainTargetCompletionCode[]) {
+  if (!todayDone.length) return events;
+  return [...events, ...todayDone.map((code) => ({ code, kind: 'completion', createdAt: `${todayKey}T23:59:59+05:30` }))];
+}
+
 export function buildMainTargetProgress(events: CompletionEvent[], todayKey: string, todayDone: MainTargetCompletionCode[] = []) {
   const byDay = completedMainTargetsByDay(events);
   if (todayDone.length) {
@@ -72,7 +86,8 @@ export function buildMainTargetProgress(events: CompletionEvent[], todayKey: str
     todayDone.forEach((code) => set.add(code));
     byDay.set(todayKey, set);
   }
-  const buildDay = (dateKey: string) => buildMainTargetDay(dateKey, byDay);
+  const allEvents = withTodayDone(events, todayKey, todayDone);
+  const buildDay = (dateKey: string) => buildMainTargetDay(dateKey, byDay, allEvents);
 
   let streak = 0;
   let best = 0;
@@ -124,11 +139,27 @@ export function buildMainTargetPeriodSummary(events: CompletionEvent[], todayKey
   const lastDay = end < todayKey ? end : todayKey;
   for (let day = trackedStart; day <= lastDay; day = shiftReportingDateKey(day, 1)) {
     const doneSet = byDay.get(day) || new Set<MainTargetCompletionCode>();
-    items.forEach((item) => {
-      if (!isMainTargetScheduled(item.code, day)) return;
-      item.scheduled += 1;
-      if (doneSet.has(item.code)) item.completed += 1;
-    });
+    const chess = items.find((item) => item.code === 'STUDY2');
+    if (chess) {
+      chess.scheduled += 1;
+      if (doneSet.has('STUDY2')) chess.completed += 1;
+    }
+  }
+  // Communication practice is counted per Monday-Sunday week that overlaps the period up to today
+  // (and starts on/after 6 Dec 2026): a week is completed when it was done on any of its days.
+  const communication = items.find((item) => item.code === 'COMMUNICATIONPRACTICE');
+  if (communication && lastDay >= trackedStart) {
+    const weekCompletions = communicationWeekCompletions(withTodayDone(events, todayKey, todayDone));
+    const seenWeeks = new Set<string>();
+    for (let day = trackedStart; day <= lastDay; day = shiftReportingDateKey(day, 1)) {
+      if (!isCommunicationPracticeActive(day)) continue;
+      const week = communicationWeekStart(day);
+      if (seenWeeks.has(week)) continue;
+      seenWeeks.add(week);
+      communication.scheduled += 1;
+      const completionDay = weekCompletions.get(week);
+      if (completionDay && completionDay <= lastDay) communication.completed += 1;
+    }
   }
   items.forEach((item) => { item.remaining = Math.max(0, item.scheduled - item.completed); });
   return { start: trackedStart, end, items: items.filter((item) => item.scheduled > 0) };
