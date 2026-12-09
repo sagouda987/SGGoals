@@ -51,6 +51,7 @@ import {
 import { buildRecentSummary, formatIstTime, formatTrackedMinutes, type RecentWindowMode } from '@/lib/goals/recent-activity';
 import { BOOK_SPEAKING_GENERIC_LABEL, LEGACY_BOOK_LABEL, bookSpeakingLabel, bookSpeakingTaskText, isBookReadingDay, isBookReadingWeeklyEra, isBookSpeakingText } from '@/lib/goals/book-speaking';
 import { COMMUNICATION_PRACTICE_LABEL, isCommunicationPracticeDay, isCommunicationPracticeText } from '@/lib/goals/communication-schedule';
+import { buildMainTargetPeriodSummary, buildMainTargetProgress, type MainTargetCompletionCode } from '@/lib/goals/main-target-completion';
 import { OFFICE_SUBTASK_EMPTY_PROMPT, OFFICE_SUBTASK_PLACEHOLDER, carryUnfinishedOfficeSubtasks, isOfficeWorkText, officeWorkSubtasksComplete, unfinishedOfficeSubtasksFrom, withOfficeWorkDayState } from '@/lib/goals/office-subtasks';
 import type { NextActionRecommendation } from '@/lib/ai/schema';
 import type { StoredDailyReview } from '@/lib/ai/daily-review-schema';
@@ -404,6 +405,9 @@ const habitDefaultWeights: Partial<Record<StrikeCode, number>> = {
 const DAILY_PRIORITY_STRIKE_KEYS = ['OFFICEWORK2', 'STUDY2', 'BOOK', 'GYM'] as const;
 // Chess and Book reading no longer track time; they are left out of focus-time cards and totals.
 const UNTIMED_FOCUS_CODES: readonly string[] = ['STUDY2', 'BOOK'];
+function mainTargetLabel(code: MainTargetCompletionCode) {
+  return code === 'STUDY2' ? 'Chess' : 'Communication practice';
+}
 const DAILY_PRIORITY_FOCUS_COLORS: Record<(typeof DAILY_PRIORITY_STRIKE_KEYS)[number], string> = {
   OFFICEWORK2: '#4f8ef7',
   STUDY2: '#ff6b6b',
@@ -2803,6 +2807,35 @@ export function SgGoalsApp() {
     );
   }
 
+  function renderMainTargetPeriodSummary(period: 'weekly' | 'monthly' | 'yearly') {
+    const summary = mainTargetPeriods[period];
+    if (!summary.items.length) return null;
+    return (
+      <section className="mx-auto max-w-4xl px-5 pb-4">
+        <h2 className="text-sm font-bold capitalize text-[#e8e8f5]">{period} main targets</h2>
+        <p className="mt-1 text-xs text-[#8b8bb3]">{summary.start} to {summary.end} · counted by completion up to today · 3 AM IST</p>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          {summary.items.map((item) => {
+            const pct = item.scheduled ? Math.min(100, Math.round((item.completed / item.scheduled) * 100)) : 0;
+            return (
+              <div key={item.code} className="min-w-0 rounded-lg border border-[#1a1a30] bg-[#0f0f1d] p-3">
+                <h3 className="text-sm font-bold" style={{ color: item.code === 'STUDY2' ? '#ff6b6b' : '#c084fc' }}>{mainTargetLabel(item.code)}</h3>
+                <dl className="mt-3 space-y-2 text-xs text-[#8b8bb3]">
+                  <div className="flex justify-between gap-2"><dt>{item.code === 'STUDY2' ? 'Scheduled days' : 'Scheduled Sundays'}</dt><dd>{item.scheduled}</dd></div>
+                  <div className="flex justify-between gap-2"><dt>Completed</dt><dd className="text-[#00d97e]">{item.completed}</dd></div>
+                  <div className="flex justify-between gap-2"><dt>Not done (incl. today if pending)</dt><dd className="font-bold text-[#e8e8f5]">{item.remaining}</dd></div>
+                </dl>
+                <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-[#1a1a30]" role="progressbar" aria-label={`${mainTargetLabel(item.code)} ${period} completion`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
+                  <div className="h-full bg-[#00d97e]" style={{ width: `${pct}%` }} />
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+    );
+  }
+
   const targetTasks = useMemo(() => {
     return targetTaskIds.map((taskId) => store.today.find((task) => task.id === taskId)).filter((task): task is GoalTask => Boolean(task));
   }, [store.today, targetTaskIds]);
@@ -2897,6 +2930,29 @@ export function SgGoalsApp() {
     })),
     focusTargetDateKey
   ), [activities, focusTargetDateKey]);
+  const mainTargetEvents = useMemo(() => activities
+    .filter((activity) => activity.scope === 'today' && (activity.kind === 'completion' || activity.kind === 'undo'))
+    .map((activity) => ({ code: normalizeStrikeCode(activity.taskText) || '', kind: activity.kind, createdAt: activity.createdAt })),
+    [activities]);
+  const mainTargetTodayDone = useMemo(() => {
+    const done: MainTargetCompletionCode[] = [];
+    const chess = store.today.find((task) => isChessHabitText(task.text));
+    if (chess && (chess.done || chessSubtasksComplete(chess.subtasks))) done.push('STUDY2');
+    const communication = store.today.find((task) => isCommunicationPracticeText(task.text));
+    if (communication?.done) done.push('COMMUNICATIONPRACTICE');
+    return done;
+  }, [store.today]);
+  const mainTargetProgress = useMemo(
+    () => buildMainTargetProgress(mainTargetEvents, focusTargetDateKey, mainTargetTodayDone),
+    [mainTargetEvents, focusTargetDateKey, mainTargetTodayDone]
+  );
+  const mainTargetPeriods = useMemo(() => ({
+    weekly: buildMainTargetPeriodSummary(mainTargetEvents, currentDateKey, 'weekly', mainTargetTodayDone),
+    monthly: buildMainTargetPeriodSummary(mainTargetEvents, currentDateKey, 'monthly', mainTargetTodayDone),
+    yearly: buildMainTargetPeriodSummary(mainTargetEvents, currentDateKey, 'yearly', mainTargetTodayDone)
+  }), [mainTargetEvents, currentDateKey, mainTargetTodayDone]);
+
+  const mainTargetToday = mainTargetProgress.today;
   const dailyPriorityFocus = DAILY_PRIORITY_STRIKE_KEYS.map((code) => {
     const task = store.today.find((item) => dailyPriorityStrikeCode(normalizeStrikeCode(item.text)) === code) || null;
     const minutes = activities.reduce((total, activity) => {
@@ -3995,6 +4051,43 @@ export function SgGoalsApp() {
     setSubtaskDrafts((current) => ({ ...current, [taskId]: '' }));
   }
 
+  // Same path as the Chess habit's own subtask ticks, but always on today's list.
+  function toggleTodaySubtask(taskId: string, subtaskId: string) {
+    const parentTask = store.today.find((task) => task.id === taskId);
+    if (!parentTask || !allowsSubtasks(parentTask)) return;
+    const toggle = (task: GoalTask): GoalTask => {
+      const changedAt = new Date().toISOString();
+      return {
+        ...task,
+        subtasks: (task.subtasks || []).map((subtask) =>
+          subtask.id === subtaskId
+            ? subtask.done
+              ? { ...subtask, done: false, completedAt: undefined, updatedAt: changedAt }
+              : { ...subtask, done: true, completedAt: changedAt, updatedAt: changedAt }
+            : subtask
+        ),
+        updatedAt: changedAt
+      };
+    };
+    const synced = syncOfficeWorkAfterSubtasks(parentTask, toggle(parentTask));
+    persist((current) => ({
+      ...current,
+      today: current.today.map((task) => (task.id === taskId ? syncOfficeWorkAfterSubtasks(task, toggle(task)).task : task))
+    }));
+    if (!synced.flip) return;
+    appendActivity({
+      id: activityId(),
+      scope: 'today',
+      priority: synced.task.priority,
+      taskText: synced.task.text,
+      kind: synced.flip,
+      note: splitTaskNote(synced.task.note).note,
+      points: taskWeight(synced.task),
+      completedAt: synced.flip === 'completion' ? synced.task.completedAt : undefined,
+      createdAt: new Date().toISOString()
+    });
+  }
+
   function toggleSubtask(taskId: string, subtaskId: string) {
     mutateSubtasks(taskId, (task) => {
       const changedAt = new Date().toISOString();
@@ -4606,45 +4699,44 @@ export function SgGoalsApp() {
             </span>
           ) : null}
         </div>
-        {MUST_FOCUS_TARGET_CODES.length ? (
-        <div className="mt-4 border-y border-[#24243e] py-4" aria-label="Daily must-task target streak">
+        <div className="mt-4 border-y border-[#24243e] py-4" aria-label="Main target streak by completion">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-center gap-3">
-              <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full border-4" style={{ borderColor: targetDay.complete ? '#00d97e' : '#f7a04f', color: targetDay.complete ? '#00d97e' : '#f7a04f' }}>
+              <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full border-4" style={{ borderColor: mainTargetToday.complete ? '#00d97e' : '#f7a04f', color: mainTargetToday.complete ? '#00d97e' : '#f7a04f' }}>
                 <Flame className="h-7 w-7" aria-hidden="true" />
               </div>
               <div>
                 <h3 className="text-sm font-bold text-[#e8e8f5]">Main target streak</h3>
-                <p className="text-2xl font-bold text-[#e8e8f5]">{mustFocusProgress.current} <span className="text-xs font-normal text-[#8b8bb3]">{mustFocusProgress.current === 1 ? 'day' : 'days'}</span></p>
-                <p className="text-[10px] text-[#8b8bb3]">Best: {mustFocusProgress.best} {mustFocusProgress.best === 1 ? 'day' : 'days'}</p>
+                <p className="text-2xl font-bold text-[#e8e8f5]">{mainTargetProgress.current} <span className="text-xs font-normal text-[#8b8bb3]">{mainTargetProgress.current === 1 ? 'day' : 'days'}</span></p>
+                <p className="text-[10px] text-[#8b8bb3]">Best: {mainTargetProgress.best} {mainTargetProgress.best === 1 ? 'day' : 'days'}</p>
               </div>
             </div>
             <div className="text-left sm:text-right">
-              <p className="text-xs font-bold" style={{ color: targetDay.complete ? '#00d97e' : '#f7a04f' }}>{targetDay.met}/2 time targets met</p>
-              <p className="mt-1 text-[10px] text-[#8b8bb3]">{targetDay.weekend ? 'Weekend' : 'Weekday'} · IST</p>
-              <p className="mt-1 text-[10px] text-[#8b8bb3]">{targetDay.complete ? 'Day achieved' : mustFocusProgress.current ? 'Streak pending today' : 'In progress'}</p>
+              <p className="text-xs font-bold" style={{ color: mainTargetToday.complete ? '#00d97e' : '#f7a04f' }}>{mainTargetToday.met}/{mainTargetToday.total} main targets done today</p>
+              <p className="mt-1 text-[10px] text-[#8b8bb3]">{mainTargetToday.complete ? 'Day achieved' : mainTargetProgress.current ? 'Streak pending today' : 'In progress'}</p>
             </div>
           </div>
           <div className="mt-4 grid grid-cols-2 gap-2">
             <div className="border-l-2 border-[#c084fc] pl-3">
               <p className="text-[10px] font-bold uppercase tracking-[.12em] text-[#8b8bb3]">Days achieved</p>
-              <p className="mt-1 text-lg font-bold text-[#c084fc]">{mustFocusProgress.achievedDays}/{mustFocusProgress.trackedDays} · {mustFocusProgress.achievedDaysPercent}%</p>
+              <p className="mt-1 text-lg font-bold text-[#c084fc]">{mainTargetProgress.achievedDays}/{mainTargetProgress.trackedDays} · {mainTargetProgress.achievedDaysPercent}%</p>
             </div>
             <div className="border-l-2 border-[#4f8ef7] pl-3">
-              <p className="text-[10px] font-bold uppercase tracking-[.12em] text-[#8b8bb3]">Today&apos;s time</p>
-              <p className="mt-1 text-lg font-bold text-[#4f8ef7]">{formatMinutes(targetDay.completedMinutes) || '0m'} / {formatMinutes(targetDay.targetMinutes)}</p>
-              <p className="text-[10px] font-bold text-[#8b8bb3]">{targetDay.percent}% complete</p>
+              <p className="text-[10px] font-bold uppercase tracking-[.12em] text-[#8b8bb3]">Today</p>
+              <p className="mt-1 text-lg font-bold text-[#4f8ef7]">{mainTargetToday.met} / {mainTargetToday.total}</p>
+              <p className="text-[10px] font-bold text-[#8b8bb3]">{mainTargetToday.total ? Math.floor((mainTargetToday.met / mainTargetToday.total) * 100) : 0}% complete</p>
             </div>
           </div>
-          <p className="mt-3 text-[10px] text-[#8b8bb3]">Book or speaking / Steps / Chess · saved focus</p>
-          <div className="mt-3 grid grid-cols-[repeat(14,minmax(0,1fr))] gap-1" role="img" aria-label="Last 14 days of daily time-target progress">
-            {mustFocusProgress.history.map((day) => {
-              const summary = `${day.dateKey}: ${day.tracked ? `${day.met}/2 targets met, ${day.percent}% time complete, ${day.completedMinutes}/${day.targetMinutes} minutes recorded. ${MUST_FOCUS_TARGET_CODES.map((code) => `${habitLabelForDay(code, day.dateKey)} ${day.minutes[code]}/${day.targets[code]} minutes`).join('; ')}` : 'Before target tracking began'}`;
+          <p className="mt-3 text-[10px] text-[#8b8bb3]">Chess (all 5 subtasks) daily · Communication practice on Sundays · counted by completion, no time</p>
+          <div className="mt-3 grid grid-cols-[repeat(14,minmax(0,1fr))] gap-1" role="img" aria-label="Last 14 days of main-target completion">
+            {mainTargetProgress.history.map((day) => {
+              const dayPct = day.total ? Math.floor((day.met / day.total) * 100) : 0;
+              const summary = `${day.dateKey}: ${day.tracked ? `${day.met}/${day.total} main targets done. ${day.scheduled.map((code) => `${mainTargetLabel(code)}: ${day.done.includes(code) ? 'done' : 'not done'}`).join('; ')}` : 'Before target tracking began'}`;
               return (
                 <div key={day.dateKey} title={summary} aria-label={summary} className="min-w-0">
                   <div className={`relative h-20 overflow-hidden rounded-sm border ${day.dateKey === focusTargetDateKey ? 'border-[#8b8bb3]' : 'border-[#24243e]'} ${day.tracked ? 'bg-[#1a1a30]' : 'bg-transparent'}`}>
-                    <div className="absolute inset-x-0 bottom-0 transition-[height]" style={{ height: `${day.percent}%`, background: day.complete ? '#00d97e' : '#4f8ef7' }} />
-                    {day.tracked ? <span className={`absolute inset-x-0 top-2 z-10 text-center text-[7px] font-bold sm:text-[9px] ${day.complete ? 'text-[#07070f]' : 'text-[#e8e8f5]'}`}>{day.percent}%</span> : null}
+                    <div className="absolute inset-x-0 bottom-0 transition-[height]" style={{ height: `${dayPct}%`, background: day.complete ? '#00d97e' : '#4f8ef7' }} />
+                    {day.tracked ? <span className={`absolute inset-x-0 top-2 z-10 text-center text-[7px] font-bold sm:text-[9px] ${day.complete ? 'text-[#07070f]' : 'text-[#e8e8f5]'}`}>{day.met}/{day.total}</span> : null}
                   </div>
                   <p className="mt-1 text-center text-[9px] text-[#8b8bb3]">{Number(day.dateKey.slice(-2))}</p>
                 </div>
@@ -4652,12 +4744,11 @@ export function SgGoalsApp() {
             })}
           </div>
           <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-[#8b8bb3]">
-            <span className="flex items-center gap-1"><span className="h-2 w-2 bg-[#00d97e]" />All targets met</span>
+            <span className="flex items-center gap-1"><span className="h-2 w-2 bg-[#00d97e]" />All main targets done</span>
             <span className="flex items-center gap-1"><span className="h-2 w-2 bg-[#4f8ef7]" />Partial</span>
             <span>Since Sep 4, 2026</span>
           </div>
         </div>
-        ) : null}
         <div className="mt-3 grid gap-2 sm:grid-cols-2">
           {dailyPriorityFocus.filter((item) => !UNTIMED_FOCUS_CODES.includes(item.code)).map((item) => {
             if (item.code === 'GYM') return <DailySteps key={item.code} dateKey={focusTargetDateKey} done={Boolean(item.task?.done)} onComplete={() => { if (item.task) completeMeasuredTask(item.task, 'GYM'); }} />;
@@ -4746,6 +4837,65 @@ export function SgGoalsApp() {
               </div>
             );
           })}
+        </div>
+        <div className="mt-3 grid gap-2 sm:grid-cols-2">
+          {(() => {
+            const chessTask = store.today.find((task) => isChessHabitText(task.text)) || null;
+            const chessDone = Boolean(chessTask && (chessTask.done || chessSubtasksComplete(chessTask.subtasks)));
+            const subtasks = chessTask?.subtasks || [];
+            const doneCount = subtasks.filter((subtask) => subtask.done).length;
+            return (
+              <div className="rounded-lg border border-[#24243e] bg-[#13132a] p-3 text-xs text-[#e8e8f5]">
+                <div className="flex items-start justify-between gap-2">
+                  <p className="font-bold">Chess</p>
+                  <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${chessDone ? 'border-[#00d97e40] bg-[#00d97e12] text-[#00d97e]' : 'border-[#f7a04f40] bg-[#f7a04f12] text-[#f7a04f]'}`}>
+                    {chessDone ? 'Met ✓' : `${doneCount}/${subtasks.length || 5} subtasks`}
+                  </span>
+                </div>
+                <div className="mt-2 space-y-1.5">
+                  {subtasks.map((subtask) => (
+                    <button
+                      key={subtask.id}
+                      type="button"
+                      disabled={!chessTask}
+                      onClick={() => { if (chessTask) toggleTodaySubtask(chessTask.id, subtask.id); }}
+                      aria-pressed={subtask.done}
+                      className="flex w-full items-center gap-2 rounded-lg border border-[#1a1a30] bg-[#0f0f1d] px-2 py-2 text-left"
+                    >
+                      <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border ${subtask.done ? 'border-[#00d97e] bg-[#00d97e] text-[#07070f]' : 'border-[#4f8ef740] text-[#4f8ef7]'}`}>
+                        {subtask.done ? <Check className="h-3.5 w-3.5" /> : null}
+                      </span>
+                      <span className={`min-w-0 flex-1 ${subtask.done ? 'text-[#52527a] line-through' : 'text-[#c8c8ee]'}`}>{subtask.text}</span>
+                    </button>
+                  ))}
+                </div>
+                <p className="mt-2 text-[10px] text-[#8b8bb3]">Tick all 5 to complete Chess · same subtasks as the Chess habit · no time tracking</p>
+              </div>
+            );
+          })()}
+          {isCommunicationPracticeDay(focusTargetDateKey) ? (() => {
+            const task = store.today.find((item) => isCommunicationPracticeText(item.text)) || null;
+            const done = Boolean(task?.done) || mainTargetToday.done.includes('COMMUNICATIONPRACTICE');
+            return (
+              <div className="rounded-lg border border-[#24243e] bg-[#13132a] p-3 text-xs text-[#e8e8f5]">
+                <div className="flex items-start justify-between gap-2">
+                  <p className="font-bold">{COMMUNICATION_PRACTICE_LABEL}</p>
+                  <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${done ? 'border-[#00d97e40] bg-[#00d97e12] text-[#00d97e]' : 'border-[#f7a04f40] bg-[#f7a04f12] text-[#f7a04f]'}`}>
+                    {done ? 'Met ✓' : 'Pending'}
+                  </span>
+                </div>
+                <p className="mt-2 text-[10px] text-[#8b8bb3]">Weekly on Sunday · counted by completion, no time tracking</p>
+                <button
+                  type="button"
+                  disabled={!task || done}
+                  onClick={() => { if (task) completePlainTask(task, 'today'); }}
+                  className="mt-3 rounded-lg border border-[#00d97e40] px-3 py-2 text-xs font-bold text-[#00d97e] disabled:opacity-40"
+                >
+                  {done ? 'Task complete' : task ? 'Complete task' : 'Unavailable'}
+                </button>
+              </div>
+            );
+          })() : null}
         </div>
         {extraFocusMessage ? <p role="status" className="mt-3 text-xs text-[#8b8bb3]">{extraFocusMessage}</p> : null}
       </section>
@@ -5895,6 +6045,7 @@ export function SgGoalsApp() {
             </div>
           </section>
           {renderPeriodTimeTargets('weekly')}
+          {renderMainTargetPeriodSummary('weekly')}
           <section className="mx-auto max-w-4xl px-5 pb-2">
             {renderDailyFocusProgress()}
           </section>
@@ -6062,6 +6213,7 @@ export function SgGoalsApp() {
         <>
           {renderScopeCompletionCard('Monthly completion', 'Weighted progress for this month.', sectionCompletion.monthly)}
           {renderPeriodTimeTargets('monthly')}
+          {renderMainTargetPeriodSummary('monthly')}
           <section className="mx-auto max-w-4xl px-5 pb-4">
             <div className="rounded-xl border border-[#00d97e40] bg-[#0f0f1d] p-4">
               <div className="flex items-start justify-between gap-3">
@@ -6259,6 +6411,7 @@ export function SgGoalsApp() {
         <>
         {renderScopeCompletionCard('Yearly completion', 'Weighted progress for your big goals.', sectionCompletion.yearly)}
         {renderPeriodTimeTargets('yearly')}
+        {renderMainTargetPeriodSummary('yearly')}
         <section className="mx-auto max-w-4xl px-5 pb-4">
           <div className="rounded-xl border border-[#1a1a30] bg-[#0f0f1d] p-4">
             <div className="flex items-start justify-between gap-3">
